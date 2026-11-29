@@ -1,591 +1,146 @@
-
-import { useEffect, useState } from "react";
-import {
-  Alert,
-  Box,
-  Button,
-  Card,
-  CardContent,
-  Chip,
-  CircularProgress,
-  Dialog,
-  DialogActions,
-  DialogContent,
-  DialogTitle,
-  MenuItem,
-  Stack,
-  TextField,
-  Typography,
-} from "@mui/material";
-
+import { useEffect, useState, useRef } from "react";
+import { Alert, Box, Button, Card, CardContent, Chip, CircularProgress, MenuItem, TextField, Typography, Table, TableBody, TableCell, TableContainer, TableHead, TableRow } from "@mui/material";
 import api from "../../services/api";
 import DashboardLayout from "../../components/layout/DashboardLayout";
 
+const money = value => Number(value ?? 0).toLocaleString("en-IN", { style: "currency", currency: "INR" });
+const errorText = (err, fallback) => err?.response?.data?.message || fallback;
+let checkoutPromise;
+function loadCheckout() {
+  if (window.Razorpay) return Promise.resolve();
+  if (!checkoutPromise) checkoutPromise = new Promise((resolve, reject) => {
+    const script = document.createElement("script");
+    script.src = "https://checkout.razorpay.com/v1/checkout.js";
+    script.onload = () => window.Razorpay ? resolve() : reject(new Error("Checkout unavailable"));
+    script.onerror = () => { script.remove(); reject(new Error("Unable to load checkout")); };
+    document.head.appendChild(script);
+  }).catch(err => { checkoutPromise = undefined; throw err; });
+  return checkoutPromise;
+}
+
 export default function Payments() {
   const [farmers, setFarmers] = useState([]);
-  const [payments, setPayments] = useState([]);
-
   const [farmerId, setFarmerId] = useState("");
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
-
-  const [loading, setLoading] = useState(false);
-  const [processingId, setProcessingId] = useState(null);
-
-  const [error, setError] = useState("");
+  const [balance, setBalance] = useState(null);
+  const [balanceLoading, setBalanceLoading] = useState(false);
+  const [balanceError, setBalanceError] = useState("");
+  const [history, setHistory] = useState([]);
+  const [historyFarmer, setHistoryFarmer] = useState("");
+  const [historyLoading, setHistoryLoading] = useState(true);
+  const [historyError, setHistoryError] = useState("");
+  const [farmerError, setFarmerError] = useState("");
+  const [farmerLoading, setFarmerLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);
   const [message, setMessage] = useState("");
-
-  const [selectedPayment, setSelectedPayment] = useState(null);
-  const [selectedPayoutMode, setSelectedPayoutMode] = useState("");
-
-  // Load farmers and payments
-  const loadData = async () => {
-    try {
-      setLoading(true);
-      setError("");
-
-      const [farmerResponse, paymentResponse] = await Promise.all([
-        api.get("/farmers"),
-        api.get("/payments"),
-      ]);
-
-      setFarmers(
-        Array.isArray(farmerResponse.data)
-          ? farmerResponse.data
-          : []
-      );
-
-      setPayments(
-        Array.isArray(paymentResponse.data)
-          ? paymentResponse.data
-          : []
-      );
-    } catch (err) {
-      console.error(err);
-      setError("Unable to load farmers or payment records.");
-    } finally {
-      setLoading(false);
-    }
-  };
+  const [error, setError] = useState("");
+  const [refresh, setRefresh] = useState(0);
+  const valid = Boolean(farmerId && fromDate && toDate && fromDate <= toDate);
+  const currentBalance = valid && balance && String(balance.farmerId) === String(farmerId) && balance.fromDate === fromDate && balance.toDate === toDate ? balance : null;
 
   useEffect(() => {
-    loadData();
+    let active = true;
+    api.get("/farmers").then(({data}) => { if (active) setFarmers(Array.isArray(data) ? data : []); })
+      .catch(err => { if (active) setFarmerError(errorText(err, "Unable to load farmers.")); })
+      .finally(() => { if (active) setFarmerLoading(false); });
+    return () => { active = false; };
   }, []);
 
-  // Dashboard calculations
-  const totalPayments = payments.length;
+  useEffect(() => {
+    let active = true;
+    setBalance(null); setBalanceError(""); setBalanceLoading(valid);
+    if (valid) api.get(`/payments/farmer/${farmerId}/balance`, { params: { fromDate, toDate } })
+      .then(({data}) => { if (active) setBalance(data); })
+      .catch(err => { if (active) setBalanceError(errorText(err, "Unable to calculate balance.")); })
+      .finally(() => { if (active) setBalanceLoading(false); });
+    return () => { active = false; };
+  }, [farmerId, fromDate, toDate, valid, refresh]);
 
-  const pendingAmount = payments
-    .filter((p) =>
-      ["PENDING", "TEST_FAILED"].includes(p.paymentStatus)
-    )
-    .reduce(
-      (sum, p) => sum + Number(p.totalAmount || 0),
-      0
-    );
+  useEffect(() => {
+    let active = true;
+    setHistoryLoading(true); setHistoryError(""); setHistory([]);
+    api.get("/payments/paid-history", { params: historyFarmer ? { farmerId: historyFarmer } : {} })
+      .then(({data}) => { if (active) setHistory(Array.isArray(data) ? data : []); })
+      .catch(err => { if (active) setHistoryError(errorText(err, "Unable to load paid history.")); })
+      .finally(() => { if (active) setHistoryLoading(false); });
+    return () => { active = false; };
+  }, [historyFarmer, refresh]);
 
-  const totalDemoPayouts = payments
-    .filter((p) => p.paymentStatus === "TEST_SUCCESS")
-    .reduce(
-      (sum, p) => sum + Number(p.totalAmount || 0),
-      0
-    );
-
-  const successfulPayments = payments.filter(
-    (p) => p.paymentStatus === "TEST_SUCCESS"
-  ).length;
-
-  // Generate payment
-  const generatePayment = async () => {
-    if (!farmerId || !fromDate || !toDate) {
-      setError("Select a farmer and both dates.");
-      return;
-    }
-
-    if (fromDate > toDate) {
-      setError("From date must be before or equal to To date.");
-      return;
-    }
-
+  async function payDemo() {
+    if (busyRef.current || balanceLoading || !currentBalance || Number(currentBalance.pendingBalance) <= 0 || Number(currentBalance.paidAmount) > 0) return;
+    busyRef.current = true; setBusy(true); setError(""); setMessage("");
+    let verifying = false;
+    const finish = () => { busyRef.current = false; setBusy(false); };
     try {
-      setLoading(true);
-      setError("");
-      setMessage("");
-
-      await api.post("/payments/generate", null, {
-        params: { farmerId, fromDate, toDate },
+      await loadCheckout();
+      const {data: order} = await api.post(`/razorpay/farmer-demo/${farmerId}`, null, { params: { fromDate, toDate } });
+      if (!order.keyId?.startsWith("rzp_test_") || !order.orderId || order.currency !== "INR" || Number(order.amount) <= 0) throw new Error("Invalid test order");
+      if (Number(order.amount) !== Math.round(Number(currentBalance.pendingBalance) * 100)) {
+        setRefresh(n => n + 1); throw new Error("Balance changed. Please review and retry.");
+      }
+      const checkout = new window.Razorpay({
+        key: order.keyId, amount: order.amount, currency: order.currency, order_id: order.orderId,
+        name: "DairyFlow", description: "Farmer payment demonstration only", theme: { color: "#1976d2" },
+        handler: async response => {
+          verifying = true;
+          try {
+            await api.post("/razorpay/verify-farmer-demo", {
+              razorpayOrderId: response.razorpay_order_id,
+              razorpayPaymentId: response.razorpay_payment_id,
+              razorpaySignature: response.razorpay_signature,
+            });
+            setBalance(null); setBalanceLoading(true); setHistoryFarmer("");
+            setError(""); setMessage("Payment recorded successfully in Test Mode. Simulated balance updated; no real money transferred.");
+            setRefresh(n => n + 1);
+          } catch (err) { setError(errorText(err, "Demo verification failed.")); }
+          finally { finish(); }
+        },
+        modal: { ondismiss: () => { if (!verifying) finish(); } },
       });
-
-      setMessage("Payment generated successfully.");
-
-      setFarmerId("");
-      setFromDate("");
-      setToDate("");
-
-      await loadData();
-    } catch (err) {
-      console.error(err);
-      setError(
-        err.response?.data?.message ||
-        "Unable to generate payment."
-      );
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  // Open payout confirmation
-  const openPayoutDialog = (payment, payoutMode) => {
-    setSelectedPayment(payment);
-    setSelectedPayoutMode(payoutMode);
-    setError("");
-    setMessage("");
-  };
-
-  // Close payout confirmation
-  const closePayoutDialog = () => {
-    if (processingId !== null) return;
-
-    setSelectedPayment(null);
-    setSelectedPayoutMode("");
-  };
-
-  // Process demo payout
-  const processPayout = async () => {
-    if (!selectedPayment || !selectedPayoutMode) return;
-
-    const paymentId = selectedPayment.id;
-
-    try {
-      setProcessingId(paymentId);
-      setError("");
-      setMessage("");
-
-      await api.post(
-        `/payments/${paymentId}/simulate-payout`,
-        null,
-        {
-          params: {
-            payoutMode: selectedPayoutMode,
-            simulateSuccess: true,
-            confirmedBy: "admin",
-          },
-        }
-      );
-
-      setMessage(
-        `${
-          selectedPayoutMode === "UPI_DEMO"
-            ? "UPI Demo"
-            : "Bank Transfer Demo"
-        } payout completed successfully.`
-      );
-
-      setSelectedPayment(null);
-      setSelectedPayoutMode("");
-
-      await loadData();
-    } catch (err) {
-      console.error(err);
-      setError(
-        err.response?.data?.message ||
-        "Unable to process demo payout."
-      );
-    } finally {
-      setProcessingId(null);
-    }
-  };
-
-  // Payment status colors
-  const getStatusColor = (status) => {
-    switch (status) {
-      case "PENDING":
-        return "warning";
-      case "TEST_SUCCESS":
-        return "success";
-      case "TEST_FAILED":
-        return "error";
-      case "PAID":
-        return "success";
-      default:
-        return "default";
-    }
-  };
-
-  const formatAmount = (amount) =>
-    Number(amount || 0).toFixed(2);
+      checkout.on("payment.failed", () => { setError("Demo payment failed. Retry in checkout or close it."); });
+      checkout.open();
+    } catch (err) { setError(errorText(err, err.message || "Unable to start demo checkout.")); finish(); }
+  }
 
   return (
     <DashboardLayout>
-      <Box sx={{ p: 1 }}>
-
-        {/* Page Heading */}
-        <Typography variant="h4" fontWeight={700} sx={{ mb: 1 }}>
-          Payments Management
-        </Typography>
-
-        <Typography sx={{ color: "#64748B", mb: 3 }}>
-          Generate farmer payments and manage demo payouts.
-        </Typography>
-
-        {/* Alerts */}
-        {error && (
-          <Alert severity="error" sx={{ mb: 2 }}>
-            {error}
-          </Alert>
-        )}
-
-        {message && (
-          <Alert severity="success" sx={{ mb: 2 }}>
-            {message}
-          </Alert>
-        )}
-
-        {/* Dashboard Summary Cards */}
-        <Box
-          sx={{
-            display: "grid",
-            gridTemplateColumns: {
-              xs: "1fr",
-              sm: "1fr 1fr",
-              md: "repeat(4, 1fr)",
-            },
-            gap: 2,
-            mb: 3,
-          }}
-        >
-          {[
-            {
-              title: "Total Payments",
-              value: totalPayments,
-              color: "#2563EB",
-              icon: "📋",
-            },
-            {
-              title: "Pending Amount",
-              value: `₹${pendingAmount.toFixed(2)}`,
-              color: "#D97706",
-              icon: "⏳",
-            },
-            {
-              title: "Total Demo Payouts",
-              value: `₹${totalDemoPayouts.toFixed(2)}`,
-              color: "#059669",
-              icon: "💰",
-            },
-            {
-              title: "Successful Payments",
-              value: successfulPayments,
-              color: "#7C3AED",
-              icon: "✅",
-            },
-          ].map((item) => (
-            <Card
-              key={item.title}
-              sx={{
-                borderRadius: 3,
-                border: "1px solid #E2E8F0",
-                boxShadow: "0 2px 8px rgba(0,0,0,0.04)",
-                transition: "0.2s",
-                "&:hover": {
-                  transform: "translateY(-3px)",
-                  boxShadow: "0 5px 15px rgba(0,0,0,0.08)",
-                },
-              }}
-            >
-              <CardContent>
-                <Typography
-                  color="text.secondary"
-                  variant="body2"
-                  fontWeight={500}
-                >
-                  {item.icon} {item.title}
-                </Typography>
-
-                <Typography
-                  variant="h5"
-                  fontWeight={700}
-                  sx={{ color: item.color, mt: 1 }}
-                >
-                  {item.value}
-                </Typography>
-              </CardContent>
-            </Card>
-          ))}
-        </Box>
-
-        {/* Generate Payment */}
-        <Card sx={{ mb: 3, borderRadius: 3 }}>
-          <CardContent>
-            <Typography variant="h6" fontWeight={600} sx={{ mb: 2 }}>
-              Generate Payment
-            </Typography>
-
-            <Box
-              sx={{
-                display: "flex",
-                gap: 2,
-                flexWrap: "wrap",
-              }}
-            >
-              <TextField
-                select
-                label="Select Farmer"
-                value={farmerId}
-                onChange={(e) => setFarmerId(e.target.value)}
-                sx={{ minWidth: 230 }}
-              >
-                {farmers.map((farmer) => (
-                  <MenuItem key={farmer.id} value={farmer.id}>
-                    {farmer.farmerName} ({farmer.farmerCode})
-                  </MenuItem>
-                ))}
-              </TextField>
-
-              <TextField
-                label="From Date"
-                type="date"
-                value={fromDate}
-                onChange={(e) => setFromDate(e.target.value)}
-                slotProps={{
-                  inputLabel: { shrink: true },
-                }}
-              />
-
-              <TextField
-                label="To Date"
-                type="date"
-                value={toDate}
-                onChange={(e) => setToDate(e.target.value)}
-                slotProps={{
-                  inputLabel: { shrink: true },
-                }}
-              />
-
-              <Button
-                variant="contained"
-                onClick={generatePayment}
-                disabled={loading}
-              >
-                Generate Payment
-              </Button>
-            </Box>
-          </CardContent>
-        </Card>
-
-        {/* Payment Records */}
-        <Card sx={{ borderRadius: 3 }}>
-          <CardContent>
-            <Typography variant="h6" fontWeight={600} sx={{ mb: 2 }}>
-              Payment Records
-            </Typography>
-
-            {loading ? (
-              <CircularProgress />
-            ) : payments.length === 0 ? (
-              <Alert severity="info">
-                No payment records found.
-              </Alert>
-            ) : (
-              <Box sx={{ overflowX: "auto" }}>
-                <table
-                  style={{
-                    width: "100%",
-                    borderCollapse: "collapse",
-                    minWidth: 850,
-                  }}
-                >
-                  <thead>
-                    <tr>
-                      {[
-                        "ID",
-                        "Farmer",
-                        "From Date",
-                        "To Date",
-                        "Amount",
-                        "Payment Mode",
-                        "Status",
-                        "Transaction Reference",
-                        "Action",
-                      ].map((heading) => (
-                        <th
-                          key={heading}
-                          style={{
-                            padding: 12,
-                            textAlign: "left",
-                            borderBottom: "1px solid #ddd",
-                            whiteSpace: "nowrap",
-                          }}
-                        >
-                          {heading}
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
-
-                  <tbody>
-                    {payments.map((payment) => {
-                      const canProcess =
-                        payment.paymentStatus === "PENDING" ||
-                        payment.paymentStatus === "TEST_FAILED";
-
-                      return (
-                        <tr key={payment.id}>
-                          <td style={{ padding: 12 }}>
-                            {payment.id}
-                          </td>
-
-                          <td style={{ padding: 12 }}>
-                            {payment.farmer?.farmerName || "—"}
-                          </td>
-
-                          <td style={{ padding: 12 }}>
-                            {payment.settlement?.startDate || "—"}
-                          </td>
-
-                          <td style={{ padding: 12 }}>
-                            {payment.settlement?.endDate || "—"}
-                          </td>
-
-                          <td style={{ padding: 12, whiteSpace: "nowrap" }}>
-                            ₹{formatAmount(payment.totalAmount)}
-                          </td>
-
-                          <td style={{ padding: 12 }}>
-                            {payment.payoutMode ||
-                              payment.paymentMethod ||
-                              "—"}
-                          </td>
-
-                          <td style={{ padding: 12 }}>
-                            <Chip
-                              size="small"
-                              label={payment.paymentStatus}
-                              color={getStatusColor(
-                                payment.paymentStatus
-                              )}
-                            />
-                          </td>
-
-                          <td style={{ padding: 12 }}>
-                            {payment.transactionReference || "—"}
-                          </td>
-
-                          <td style={{ padding: 12 }}>
-                            {canProcess ? (
-                              <Stack
-                                direction="row"
-                                spacing={1}
-                                sx={{ minWidth: 230 }}
-                              >
-                                <Button
-                                  size="small"
-                                  variant="contained"
-                                  disabled={processingId !== null}
-                                  onClick={() =>
-                                    openPayoutDialog(
-                                      payment,
-                                      "UPI_DEMO"
-                                    )
-                                  }
-                                >
-                                  UPI Demo
-                                </Button>
-
-                                <Button
-                                  size="small"
-                                  variant="outlined"
-                                  disabled={processingId !== null}
-                                  onClick={() =>
-                                    openPayoutDialog(
-                                      payment,
-                                      "BANK_TRANSFER_DEMO"
-                                    )
-                                  }
-                                >
-                                  Bank Demo
-                                </Button>
-                              </Stack>
-                            ) : (
-                              "—"
-                            )}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </Box>
-            )}
-          </CardContent>
-        </Card>
-
-        {/* Payout Confirmation Dialog */}
-        <Dialog
-          open={Boolean(selectedPayment)}
-          onClose={closePayoutDialog}
-          fullWidth
-          maxWidth="xs"
-        >
-          <DialogTitle>
-            Confirm Demo Payout
-          </DialogTitle>
-
-          <DialogContent>
-            <Typography sx={{ mb: 2 }}>
-              Are you sure you want to process this demo payout?
-            </Typography>
-
-            {selectedPayment && (
-              <Box
-                sx={{
-                  p: 2,
-                  bgcolor: "#F8FAFC",
-                  borderRadius: 2,
-                }}
-              >
-                <Typography>
-                  Payment ID: <strong>{selectedPayment.id}</strong>
-                </Typography>
-
-                <Typography>
-                  Amount:{" "}
-                  <strong>
-                    ₹{formatAmount(selectedPayment.totalAmount)}
-                  </strong>
-                </Typography>
-
-                <Typography>
-                  Method: <strong>{selectedPayoutMode}</strong>
-                </Typography>
-              </Box>
-            )}
-
-            <Alert severity="warning" sx={{ mt: 2 }}>
-              Demo only. No real money will be transferred to the farmer.
-            </Alert>
-          </DialogContent>
-
-          <DialogActions>
-            <Button
-              onClick={closePayoutDialog}
-              disabled={processingId !== null}
-            >
-              Cancel
-            </Button>
-
-            <Button
-              variant="contained"
-              onClick={processPayout}
-              disabled={processingId !== null}
-            >
-              {processingId !== null
-                ? "Processing..."
-                : "Confirm Payout"}
-            </Button>
-          </DialogActions>
-        </Dialog>
-
+      <Box sx={{ p: { xs: 1, md: 3 }, display: "grid", gap: 3 }}>
+        <Box><Typography variant="h4" fontWeight={700}>Farmer Payments</Typography><Typography color="text.secondary">Manage milk collection balances and view paid transactions.</Typography></Box>
+        {farmerError && <Alert severity="error">{farmerError}</Alert>}
+        {error && <Alert severity="error" onClose={() => setError("")}>{error}</Alert>}
+        {message && <Alert severity="success" onClose={() => setMessage("")}>{message}</Alert>}
+        <Card><CardContent sx={{ display: "grid", gap: 2 }}>
+          <Typography variant="h6" fontWeight={600}>Select Farmer & Payment Period</Typography>
+          <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", md: "2fr 1fr 1fr" }, gap: 2 }}>
+            <TextField select fullWidth label="Farmer" value={farmerId} onChange={e => setFarmerId(e.target.value)} disabled={busy || farmerLoading}>
+              <MenuItem value="">Select farmer</MenuItem>{farmers.map(f => <MenuItem key={f.id} value={f.id}>{f.farmerName} ({f.farmerCode})</MenuItem>)}
+            </TextField>
+            <TextField type="date" label="From Date" value={fromDate} onChange={e => setFromDate(e.target.value)} disabled={busy} slotProps={{ inputLabel: { shrink: true } }} />
+            <TextField type="date" label="To Date" value={toDate} onChange={e => setToDate(e.target.value)} disabled={busy} slotProps={{ inputLabel: { shrink: true }, htmlInput: { min: fromDate || undefined } }} />
+          </Box>
+          {fromDate && toDate && fromDate > toDate && <Alert severity="warning">To Date must not be before From Date.</Alert>}
+          {balanceError && <Alert severity="error">{balanceError}</Alert>}
+          {balanceLoading && <Box sx={{ display: "flex", gap: 2, alignItems: "center" }}><CircularProgress size={22} /> Calculating balance...</Box>}
+          {!valid && <Typography color="text.secondary">Select a farmer and both dates to calculate the balance automatically.</Typography>}
+          <Box sx={{ display: "grid", gridTemplateColumns: { xs: "repeat(2, minmax(0, 1fr))", lg: "repeat(4, minmax(0, 1fr))" }, gap: 2 }}>
+            {[["Milk Quantity", currentBalance ? `${Number(currentBalance.totalQuantity).toFixed(2)} L` : "—", "text.primary"], ["Total Amount", currentBalance ? money(currentBalance.totalAmount) : "—", "text.primary"], ["Paid Amount", currentBalance ? money(currentBalance.paidAmount) : "—", "success.main"], ["Pending Balance", currentBalance ? money(currentBalance.pendingBalance) : "—", "warning.main"]].map(([label, value, color]) => <Card key={label} variant="outlined"><CardContent><Typography color="text.secondary" variant="body2">{label}</Typography><Typography variant="h5" fontWeight={700} color={color}>{value}</Typography></CardContent></Card>)}
+          </Box>
+          {currentBalance && Number(currentBalance.paidAmount) > 0 && Number(currentBalance.pendingBalance) > 0 && <Alert severity="warning">Select a fully unpaid period to make a new test payment.</Alert>}
+          <Alert severity="info">Razorpay Test Mode: successful payments reduce the simulated balance only. No real money is transferred.</Alert>
+          <Button variant="contained" size="large" disabled={busy || balanceLoading || !currentBalance || Number(currentBalance.pendingBalance) <= 0 || Number(currentBalance.paidAmount) > 0} onClick={payDemo} sx={{ justifySelf: "start" }}>{busy ? "Processing..." : currentBalance && Number(currentBalance.pendingBalance) === 0 ? "No Pending Balance" : "Pay to Farmer (Demo)"}</Button>
+        </CardContent></Card>
+        <Card><CardContent sx={{ display: "grid", gap: 2 }}>
+          <Box sx={{ display: "flex", flexWrap: "wrap", gap: 2, alignItems: "center", justifyContent: "space-between" }}>
+            <Typography variant="h6" fontWeight={600}>Payment History</Typography>
+            <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap" }}><TextField select size="small" label="Filter Farmer" value={historyFarmer} onChange={e => setHistoryFarmer(e.target.value)} sx={{ minWidth: 200 }}><MenuItem value="">All farmers</MenuItem>{farmers.map(f => <MenuItem key={f.id} value={f.id}>{f.farmerName}</MenuItem>)}</TextField><Button variant="outlined" onClick={() => setRefresh(n => n + 1)} disabled={busy}>Refresh</Button></Box>
+          </Box>
+          {historyError && <Alert severity="error">{historyError}</Alert>}
+          <TableContainer><Table size="small" sx={{ minWidth: 850 }}><TableHead><TableRow>{["Farmer", "From Date", "To Date", "Amount", "Payment Date", "Method", "Status", "Reference"].map(label => <TableCell key={label} sx={{ fontWeight: 700 }}>{label}</TableCell>)}</TableRow></TableHead><TableBody>
+            {historyLoading ? <TableRow><TableCell colSpan={8} align="center"><CircularProgress size={24} /></TableCell></TableRow> : history.length === 0 ? <TableRow><TableCell colSpan={8} align="center">{historyError ? "History unavailable" : "No paid transactions found."}</TableCell></TableRow> : history.map(p => <TableRow key={p.id} hover><TableCell>{p.farmerName || "—"}</TableCell><TableCell>{p.fromDate || "—"}</TableCell><TableCell>{p.toDate || "—"}</TableCell><TableCell>{money(p.totalAmount)}</TableCell><TableCell>{p.paymentDate || "—"}</TableCell><TableCell>{p.paymentMethod === "RAZORPAY_TEST" ? "Razorpay (Test)" : p.paymentMethod || "—"}</TableCell><TableCell><Chip label={p.paymentStatus === "TEST_SUCCESS" && p.paymentMethod === "RAZORPAY_TEST" ? "PAID" : p.paymentStatus} color="success" size="small" /></TableCell><TableCell>{p.transactionReference || "—"}</TableCell></TableRow>)}
+          </TableBody></Table></TableContainer>
+        </CardContent></Card>
       </Box>
     </DashboardLayout>
   );
