@@ -4,13 +4,22 @@ import Topbar from "./Topbar";
 
 export default function DashboardLayout({ children }) {
   return (
-    <Box sx={{ display: "flex", minHeight: "100vh", bgcolor: "#F8FAFC" }}>
+    <Box
+      sx={{
+        display: "flex",
+        minHeight: "100vh",
+        bgcolor: "background.default",
+        color: "text.primary",
+        transition: "background-color 0.3s ease",
+      }}
+    >
       <Sidebar />
 
       <Box
         sx={{
           flexGrow: 1,
           ml: "270px",
+          minWidth: 0,
         }}
       >
         <Topbar />

@@ -1,4 +1,4 @@
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 
 import {
   Box,
@@ -26,64 +26,77 @@ const menus = [
 ];
 
 export default function Sidebar() {
+  const location = useLocation();
+
   return (
     <Box
       sx={{
         width: 270,
         height: "100vh",
-        bgcolor: "#fff",
+        bgcolor: "background.paper",
         position: "fixed",
-        borderRight: "1px solid #ECECEC",
+        borderRight: "1px solid",
+        borderColor: "divider",
+        overflowY: "auto",
+        transition: "background-color 0.3s ease",
       }}
     >
       <Box sx={{ p: 3 }}>
-  <Typography
-    variant="h4"
-    sx={{
-      fontWeight: 800,
-      color: "#2563EB",
-      letterSpacing: 0.5,
-    }}
-  >
-    🥛 DairyFlow
-  </Typography>
+        <Typography
+          variant="h4"
+          sx={{
+            fontWeight: 800,
+            color: "primary.main",
+            letterSpacing: 0.5,
+          }}
+        >
+          🥛 DairyFlow
+        </Typography>
 
-  <Typography
-    variant="body2"
-    color="text.secondary"
-  >
-    Milk Collection System
-  </Typography>
-</Box>
+        <Typography variant="body2" color="text.secondary">
+          Milk Collection System
+        </Typography>
+      </Box>
 
       <List>
         {menus.map((menu) => (
           <ListItemButton
-  component={Link}
-  to={menu.path}
-  key={menu.name}
-  sx={{
-    mx: 2,
-    my: 0.8,
-    py: 1.3,
-    borderRadius: 3,
-    color: "#64748B",
-    transition: "all 0.25s ease",
-    "&:hover": {
-      bgcolor: "#EEF4FF",
-      color: "#2563EB",
-      transform: "translateX(4px)",
-    },
-  }}
->
+            component={Link}
+            to={menu.path}
+            key={menu.name}
+            selected={location.pathname === menu.path}
+            sx={{
+              mx: 2,
+              my: 0.8,
+              py: 1.3,
+              borderRadius: 3,
+              color: "text.secondary",
+              transition: "all 0.25s ease",
+
+              "&:hover": {
+                bgcolor: "action.hover",
+                color: "primary.main",
+                transform: "translateX(4px)",
+              },
+
+              "&.Mui-selected": {
+                bgcolor: "primary.main",
+                color: "#FFFFFF",
+              },
+
+              "&.Mui-selected:hover": {
+                bgcolor: "primary.dark",
+              },
+            }}
+          >
             <ListItemIcon
-  sx={{
-    color: "inherit",
-    minWidth: 40,
-  }}
->
-  {menu.icon}
-</ListItemIcon>
+              sx={{
+                color: "inherit",
+                minWidth: 40,
+              }}
+            >
+              {menu.icon}
+            </ListItemIcon>
 
             <ListItemText primary={menu.name} />
           </ListItemButton>
