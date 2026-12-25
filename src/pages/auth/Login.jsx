@@ -1,4 +1,5 @@
-import { useState } from "react";
+
+import { useState, useEffect } from "react";
 
 import {
   Alert,
@@ -27,6 +28,16 @@ export default function Login() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
+  // Session expiry notification
+  const [sessionMessage, setSessionMessage] = useState(
+    () => sessionStorage.getItem("sessionMessage") || ""
+  );
+
+  // Remove the stored message after displaying it
+  useEffect(() => {
+    sessionStorage.removeItem("sessionMessage");
+  }, []);
+
   const selectRole = (selectedRole) => {
     setRole(selectedRole);
     setUsername("");
@@ -50,6 +61,7 @@ export default function Login() {
     try {
       setLoading(true);
       setError("");
+      setSessionMessage("");
 
       const response = await api.post("/auth/login", {
         username: username.trim(),
@@ -76,6 +88,8 @@ export default function Login() {
 
       localStorage.setItem("token", token);
       localStorage.setItem("role", authenticatedRole);
+
+      sessionStorage.removeItem("sessionMessage");
 
       if (authenticatedRole === "ADMIN") {
         navigate("/dashboard", { replace: true });
@@ -148,6 +162,21 @@ export default function Login() {
           >
             Select your role to continue
           </Typography>
+
+          {/* Session Expiry Notification */}
+
+          {sessionMessage && (
+            <Alert
+              severity="warning"
+              onClose={() => setSessionMessage("")}
+              sx={{
+                mb: 3,
+                borderRadius: 2,
+              }}
+            >
+              {sessionMessage}
+            </Alert>
+          )}
 
           {/* Role Selection */}
 
