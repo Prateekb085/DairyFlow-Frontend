@@ -1,3 +1,4 @@
+
 import { Link, useLocation } from "react-router-dom";
 
 import {
@@ -12,18 +13,25 @@ import {
 import DashboardIcon from "@mui/icons-material/Dashboard";
 import PeopleIcon from "@mui/icons-material/People";
 import OpacityIcon from "@mui/icons-material/Opacity";
+import CurrencyRupeeIcon from "@mui/icons-material/CurrencyRupee";
 import PaymentsIcon from "@mui/icons-material/Payments";
 import AssessmentIcon from "@mui/icons-material/Assessment";
 import SettingsIcon from "@mui/icons-material/Settings";
+import ReceiptLongIcon from "@mui/icons-material/ReceiptLong";
 
 const menus = [
   { name: "Dashboard", path: "/dashboard", icon: <DashboardIcon /> },
   { name: "Farmers", path: "/farmers", icon: <PeopleIcon /> },
   { name: "Milk Entries", path: "/milk", icon: <OpacityIcon /> },
+  { name: "Milk Rates", path: "/rates", icon: <CurrencyRupeeIcon /> },
   { name: "Payments", path: "/payments", icon: <PaymentsIcon /> },
   { name: "Reports", path: "/reports", icon: <AssessmentIcon /> },
   { name: "Settings", path: "/settings", icon: <SettingsIcon /> },
-];
+{
+    name: "Customer Bills",
+    path: "/customer-bills",
+    icon: <ReceiptLongIcon />,
+},];
 
 export default function Sidebar() {
   const location = useLocation();

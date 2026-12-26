@@ -33,6 +33,7 @@ const pages = [
   { label: "Dashboard", path: "/dashboard" },
   { label: "Farmers", path: "/farmers" },
   { label: "Milk Entries", path: "/milk" },
+  { label: "Milk Rates", path: "/rates" },
   { label: "Payments", path: "/payments" },
   { label: "Customer Bills", path: "/customer-bills" },
   { label: "Reports", path: "/reports" },

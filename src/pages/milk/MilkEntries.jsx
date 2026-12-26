@@ -44,6 +44,8 @@ export default function MilkEntries() {
   const [open, setOpen] = useState(false);
 
   const [editingId, setEditingId] = useState(null);
+  const [originalEntry, setOriginalEntry] = useState(null);
+  const [rateResult, setRateResult] = useState(null);
 
   const [searchText, setSearchText] = useState("");
 const [filterMilkType, setFilterMilkType] = useState("");
@@ -52,8 +54,8 @@ const [filterShift, setFilterShift] = useState("");
   const [milkEntry, setMilkEntry] = useState({
     farmerId: "",
     collectionDate: "",
-    shift: "Morning",
-    milkType: "Cow",
+    shift: "MORNING",
+    milkType: "COW",
     quantity: "",
     fat: "",
     ratePerLiter: "",
@@ -102,67 +104,58 @@ const showSnackbar = (message, severity = "success") => {
     });
 };
 
-const fetchRate = async (milkType, fat) => {
-  if (!milkType || fat === "" || fat === null) {
-    setMilkEntry((prev) => ({
-      ...prev,
-      ratePerLiter: "",
-      totalAmount: 0,
-    }));
-    return;
-  }
-
-  try {
-    const response = await api.get("/rates/search", {
-      params: {
-        milkType: milkType,
-        fat: Number(fat),
-      },
-    });
-
-    const rate = Number(response.data.ratePerLiter);
-
-    setMilkEntry((prev) => ({
-      ...prev,
-      ratePerLiter: rate,
-      totalAmount: Number(prev.quantity || 0) * rate,
-    }));
-
-  } catch (error) {
-    console.error("Rate Error:", error);
-    console.error("Rate Response:", error.response);
-
-    setMilkEntry((prev) => ({
-      ...prev,
-      ratePerLiter: "",
-      totalAmount: 0,
-    }));
-
-    showSnackbar(
-      error.response?.data?.message || "Rate not found",
-      "error"
-    );
-  }
-};
-
+const pricingKey = JSON.stringify([
+  milkEntry.collectionDate,
+  milkEntry.milkType.toUpperCase(),
+  milkEntry.fat === "" ? null : Number(milkEntry.fat),
+]);
+const originalKey = originalEntry && JSON.stringify([
+  originalEntry.collectionDate,
+  originalEntry.milkType.toUpperCase(),
+  Number(originalEntry.fat),
+]);
+const preserveRate = editingId !== null && pricingKey === originalKey;
+const validPricing = Boolean(milkEntry.collectionDate) &&
+  dayjs(milkEntry.collectionDate).isValid() && milkEntry.fat !== "" &&
+  Number.isFinite(Number(milkEntry.fat)) && Number(milkEntry.fat) >= 0 &&
+  Number(milkEntry.fat) <= 100;
+const displayedRate = preserveRate ? Number(originalEntry.ratePerLiter) :
+  validPricing && rateResult?.key === pricingKey ? rateResult.rate : "";
+const displayedTotal = displayedRate === "" ? "" :
+  (Number(milkEntry.quantity || 0) * displayedRate).toFixed(2);
 
 useEffect(() => {
-  if (milkEntry.milkType && milkEntry.fat !== "") {
-    fetchRate(milkEntry.milkType, milkEntry.fat);
-  }
-}, [milkEntry.milkType, milkEntry.fat]);
-
-
-
+  setRateResult(null);
+  if (!open || !validPricing || preserveRate) return;
+  const controller = new AbortController();
+  let active = true;
+  const [collectionDate, milkType, fat] = JSON.parse(pricingKey);
+  api.get("/rates/search", {
+    params: { collectionDate, milkType, fat },
+    signal: controller.signal,
+  }).then(({ data }) => {
+    if (!active) return;
+    const rate = Number(data.ratePerLiter);
+    if (!Number.isFinite(rate) || rate <= 0) throw new Error("Invalid rate");
+    setRateResult({ key: pricingKey, rate });
+  }).catch((error) => {
+    if (!active) return;
+    setRateResult(null);
+    showSnackbar(error.response?.data?.message || "Rate not found", "error");
+  });
+  return () => { active = false; controller.abort(); };
+}, [open, pricingKey, validPricing, preserveRate]);
 
 const handleOpen = () => {
   setEditingId(null);
+  setOriginalEntry(null);
+  setRateResult(null);
 
   setMilkEntry({
     farmerId: "",
     collectionDate: "",
-    shift: "Morning",
-    milkType: "Cow",
+    shift: "MORNING",
+    milkType: "COW",
     quantity: "",
     fat: "",
     ratePerLiter: "",
@@ -175,12 +168,14 @@ const handleOpen = () => {
 const handleClose = () => {
   setOpen(false);
   setEditingId(null);
+  setOriginalEntry(null);
+  setRateResult(null);
 
   setMilkEntry({
     farmerId: "",
     collectionDate: "",
-    shift: "Morning",
-    milkType: "Cow",
+    shift: "MORNING",
+    milkType: "COW",
     quantity: "",
     fat: "",
     ratePerLiter: "",
@@ -190,14 +185,16 @@ const handleClose = () => {
 
 const handleEdit = (row) => {
   setEditingId(row.id);
+  setOriginalEntry(row);
+  setRateResult(null);
 
   setMilkEntry({
     farmerId: row.farmer?.id || "",
     collectionDate: row.collectionDate || "",
-    shift: row.shift || "Morning",
-    milkType: row.milkType || "Cow",
+    shift: (row.shift || "MORNING").toUpperCase(),
+    milkType: (row.milkType || "COW").toUpperCase(),
     quantity: row.quantity || "",
-    fat: row.fat || "",
+    fat: row.fat ?? "",
     ratePerLiter: row.ratePerLiter || "",
     totalAmount: row.totalAmount || "",
   });
@@ -222,11 +219,18 @@ const handleDelete = (id) => {
     })
     .catch((error) => {
       console.error("Delete Error:", error);
-      showSnackbar("Failed to Delete Milk Entry", "error");
+      showSnackbar(error.response?.data?.message || "Failed to Delete Milk Entry", "error");
     });
 };
 
 const saveMilkEntry = () => {
+  if (!milkEntry.farmerId || !validPricing ||
+      !Number.isFinite(Number(milkEntry.quantity)) || Number(milkEntry.quantity) <= 0 ||
+      displayedRate === "" || !Number.isFinite(displayedRate) || displayedRate <= 0) {
+    showSnackbar("Select a farmer, valid date, quantity, fat and applicable rate", "error");
+    return;
+  }
+
 
   const request = {
     farmer: {
@@ -372,11 +376,11 @@ const saveMilkEntry = () => {
 
   const matchesMilkType =
     filterMilkType === "" ||
-    entry.milkType === filterMilkType;
+    entry.milkType?.toUpperCase() === filterMilkType;
 
   const matchesShift =
     filterShift === "" ||
-    entry.shift === filterShift;
+    entry.shift?.toUpperCase() === filterShift;
 
   return (
     matchesSearch &&
@@ -439,8 +443,8 @@ const saveMilkEntry = () => {
     sx={{ minWidth: 160 }}
   >
     <MenuItem value="">All</MenuItem>
-    <MenuItem value="Cow">Cow</MenuItem>
-    <MenuItem value="Buffalo">Buffalo</MenuItem>
+    <MenuItem value="COW">Cow</MenuItem>
+    <MenuItem value="BUFFALO">Buffalo</MenuItem>
   </TextField>
 
   <TextField
@@ -452,8 +456,8 @@ const saveMilkEntry = () => {
     sx={{ minWidth: 160 }}
   >
     <MenuItem value="">All</MenuItem>
-    <MenuItem value="Morning">Morning</MenuItem>
-    <MenuItem value="Evening">Evening</MenuItem>
+    <MenuItem value="MORNING">Morning</MenuItem>
+    <MenuItem value="EVENING">Evening</MenuItem>
   </TextField>
 
   <Button
@@ -565,8 +569,8 @@ const saveMilkEntry = () => {
           })
         }
       >
-        <MenuItem value="Morning">Morning</MenuItem>
-        <MenuItem value="Evening">Evening</MenuItem>
+        <MenuItem value="MORNING">Morning</MenuItem>
+        <MenuItem value="EVENING">Evening</MenuItem>
       </TextField>
 
       {/* Milk Type */}
@@ -581,8 +585,8 @@ const saveMilkEntry = () => {
           })
         }
       >
-        <MenuItem value="Cow">Cow</MenuItem>
-        <MenuItem value="Buffalo">Buffalo</MenuItem>
+        <MenuItem value="COW">Cow</MenuItem>
+        <MenuItem value="BUFFALO">Buffalo</MenuItem>
       </TextField>
 
       {/* Quantity */}
@@ -618,7 +622,7 @@ const saveMilkEntry = () => {
       <TextField
   label="Rate Per Liter"
   type="number"
-  value={milkEntry.ratePerLiter}
+  value={displayedRate}
   fullWidth
   InputProps={{
     readOnly: true,
@@ -628,7 +632,7 @@ const saveMilkEntry = () => {
       <TextField
   label="Total Amount"
   fullWidth
-  value={milkEntry.totalAmount}
+  value={displayedTotal}
   InputProps={{
     readOnly: true,
   }}

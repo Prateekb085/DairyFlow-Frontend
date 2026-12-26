@@ -1,3 +1,4 @@
+
 import {
   Routes,
   Route,
@@ -9,6 +10,7 @@ import Login from "../pages/auth/Login";
 import Dashboard from "../pages/dashboard/Dashboard";
 import Farmers from "../pages/farmers/Farmers";
 import MilkEntries from "../pages/milk/MilkEntries";
+import MilkRates from "../pages/MilkRates";
 import Reports from "../pages/reports/Reports";
 import Payments from "../pages/payments/Payments";
 import Settings from "../pages/settings/Settings";
@@ -63,6 +65,8 @@ export default function AppRoutes() {
         <Route path="/farmers" element={<Farmers />} />
 
         <Route path="/milk" element={<MilkEntries />} />
+
+        <Route path="/rates" element={<MilkRates />} />
 
         <Route path="/payments" element={<Payments />} />
 
