@@ -3,6 +3,7 @@ import React, { useEffect, useRef, useState } from "react";
 
 import {
     Alert,
+    Dialog, DialogTitle, DialogContent, DialogActions, TextField, Autocomplete,
     Box,
     Button,
     Card,
@@ -10,10 +11,6 @@ import {
     Chip,
     CircularProgress,
     Divider,
-    FormControl,
-    InputLabel,
-    MenuItem,
-    Select,
     Stack,
     Typography,
 } from "@mui/material";
@@ -30,6 +27,19 @@ import PaymentIcon from "@mui/icons-material/Payment";
 
 import api from "../services/api";
 import DashboardLayout from "../components/layout/DashboardLayout";
+
+const today = () => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
+};
+const emptyCustomer = {name:"", mobileNumber:"", email:"", address:""};
+const emptyBill = () => ({fromDate:today(), toDate:today(), totalMilkQuantity:"", ratePerLiter:""});
+const validDecimal = v => /^\d+(\.\d{1,2})?$/.test(v) && Number(v)>0 && Number(v)<=99999999.99;
+const previewAmount = f => {
+    if (!validDecimal(f.totalMilkQuantity) || !validDecimal(f.ratePerLiter)) return 0;
+    const cents = v => BigInt(v.split(".")[0])*100n + BigInt((v.split(".")[1] || "").padEnd(2,"0"));
+    return Number((cents(f.totalMilkQuantity)*cents(f.ratePerLiter)+50n)/100n)/100;
+};
 
 const formatCurrency = (amount) =>
     new Intl.NumberFormat("en-IN", {
@@ -164,6 +174,14 @@ function CustomerBills() {
 
     const [message, setMessage] = useState(null);
 
+    const [dialog, setDialog] = useState(null);
+    const [customerForm, setCustomerForm] = useState(emptyCustomer);
+    const [billForm, setBillForm] = useState(emptyBill);
+    const [editId, setEditId] = useState(null);
+    const [search, setSearch] = useState("");
+    const [saving, setSaving] = useState(false);
+    const [formError, setFormError] = useState("");
+    const saveLock = useRef(false);
     const requestIdRef = useRef(0);
     const paymentLockRef = useRef(false);
 
@@ -258,6 +276,47 @@ function CustomerBills() {
         }
     };
 
+    const openCustomer = (customer = null) => {
+        setEditId(customer?.id ?? null);
+        setCustomerForm(customer ? Object.fromEntries(Object.keys(emptyCustomer).map(k => [k, customer[k] ?? ""])) : {...emptyCustomer});
+        setFormError("");
+        setDialog("customer");
+    };
+    const closeDialog = () => { if (!saveLock.current) setDialog(null); };
+    const saveCustomer = async (event) => {
+        event.preventDefault();
+        if (saveLock.current) return;
+        const data = Object.fromEntries(Object.entries(customerForm).map(([k,v]) => [k,v.trim()]));
+        if (!data.name || !/^\d{10}$/.test(data.mobileNumber) || (data.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.email)) || Object.values(data).some(v=>v.length>255)) {
+            setFormError("Enter a name, valid 10-digit mobile number and valid optional email. Maximum 255 characters per field."); return;
+        }
+        saveLock.current = true; setSaving(true); setFormError("");
+        try {
+            const response = editId ? await api.put(`/customers/${editId}`, data) : await api.post("/customers", data);
+            const saved = response.data;
+            setCustomers(prev => [...prev.filter(c=>String(c.id)!==String(saved.id)),saved]);
+            setDialog(null);
+            const refreshed = await fetchBills(saved.id, false);
+            if (refreshed) showMessage("success", editId ? "Customer updated successfully." : "Customer added successfully.");
+        } catch(error) { setFormError(getErrorMessage(error,"Unable to save customer.")); }
+        finally { saveLock.current=false; setSaving(false); }
+    };
+    const saveBill = async (event) => {
+        event.preventDefault();
+        if (saveLock.current) return;
+        const f = billForm;
+        if (!customerId || !f.fromDate || !f.toDate || f.fromDate>f.toDate || f.toDate>today() || !validDecimal(f.totalMilkQuantity) || !validDecimal(f.ratePerLiter) || previewAmount(f)<=0 || previewAmount(f)>9999999999.99) {
+            setFormError("Select valid dates and positive quantity/rate with at most two decimal places. Check the bill amount."); return;
+        }
+        saveLock.current=true; setSaving(true); setFormError("");
+        try {
+            await api.post(`/customers/${customerId}/bills`, null, {params:f});
+            setDialog(null);
+            if (await fetchBills(customerId,false)) showMessage("success","Bill generated successfully.");
+        } catch(error) { setFormError(getErrorMessage(error,"Unable to generate bill.")); }
+        finally { saveLock.current=false; setSaving(false); }
+    };
+
     const finishPayment = () => {
         paymentLockRef.current = false;
         setPayingBillId(null);
@@ -304,6 +363,10 @@ function CustomerBills() {
                 throw new Error(
                     "Invalid payment order received."
                 );
+            }
+
+            if (!order.keyId.startsWith("rzp_test_")) {
+                throw new Error("Only Razorpay test mode is enabled during development.");
             }
 
             const options = {
@@ -434,6 +497,8 @@ function CustomerBills() {
     );
 
     const paymentInProgress = payingBillId !== null;
+    const busy = paymentInProgress || saving || customersLoading || billsLoading;
+    const filteredCustomers = customers.filter(c => [c.name,c.mobileNumber,c.email,c.address].some(v=>String(v??"").toLowerCase().includes(search.trim().toLowerCase())));
 
     return (
         <DashboardLayout>
@@ -489,11 +554,8 @@ function CustomerBills() {
                             paymentInProgress
                         }
                         onClick={() => {
-                            if (customerId) {
-                                fetchBills(customerId);
-                            } else {
-                                fetchCustomers();
-                            }
+                            fetchCustomers();
+                            if (customerId) fetchBills(customerId);
                         }}
                         sx={{
                             borderRadius: 2,
@@ -504,6 +566,12 @@ function CustomerBills() {
                     </Button>
                 </Stack>
 
+                <Stack direction={{xs:"column",sm:"row"}} spacing={1.5} mb={3}>
+                    <Button variant="contained" disabled={busy} onClick={()=>openCustomer()}>Add Customer</Button>
+                    <Button variant="outlined" disabled={busy} onClick={()=>{setSearch("");setDialog("manage");}}>Manage Customers ({customers.length})</Button>
+                    <Button variant="contained" color="success" disabled={busy || !selectedCustomer} onClick={()=>{setBillForm(emptyBill());setFormError("");setDialog("bill");}}>Generate Bill</Button>
+                </Stack>
+                <Typography variant="body2" color="text.secondary" mb={1}>Summary for selected customer</Typography>
                 {/* Summary Cards */}
 
                 <Box
@@ -576,43 +644,12 @@ function CustomerBills() {
                             </Typography>
                         </Stack>
 
-                        <FormControl fullWidth>
-                            <InputLabel id="customer-select-label">
-                                Customer
-                            </InputLabel>
+                        <Autocomplete options={customers} value={selectedCustomer || null}
+                            disabled={busy} isOptionEqualToValue={(a,b)=>String(a.id)===String(b.id)}
+                            getOptionLabel={c=>`${c.name} - ${c.mobileNumber}`}
+                            onChange={(_,c)=>fetchBills(c?.id ?? "")}
+                            renderInput={params=><TextField {...params} label="Search or select customer"/>}/>
 
-                            <Select
-                                labelId="customer-select-label"
-                                value={customerId}
-                                label="Customer"
-                                disabled={
-                                    customersLoading ||
-                                    paymentInProgress
-                                }
-                                onChange={(event) =>
-                                    fetchBills(event.target.value)
-                                }
-                                sx={{ borderRadius: 2 }}
-                            >
-                                <MenuItem value="">
-                                    Select Customer
-                                </MenuItem>
-
-                                {customers.map((customer) => (
-                                    <MenuItem
-                                        key={customer.id}
-                                        value={customer.id}
-                                        sx={{
-                                            whiteSpace: "normal",
-                                            overflowWrap: "anywhere",
-                                        }}
-                                    >
-                                        {customer.name} -{" "}
-                                        {customer.mobileNumber}
-                                    </MenuItem>
-                                ))}
-                            </Select>
-                        </FormControl>
 
                         {customersLoading && (
                             <Typography
@@ -635,12 +672,48 @@ function CustomerBills() {
                                     color="text.secondary"
                                 >
                                     {selectedCustomer.mobileNumber}
+                                    {selectedCustomer.email && ` · ${selectedCustomer.email}`}
+                                    {selectedCustomer.address && ` · ${selectedCustomer.address}`}
                                 </Typography>
                             </Box>
                         )}
                     </CardContent>
                 </Card>
 
+                <Dialog open={dialog === "customer"} onClose={closeDialog} fullWidth maxWidth="sm">
+                    <Box component="form" onSubmit={saveCustomer}>
+                        <DialogTitle>{editId ? "Edit Customer" : "Add Customer"}</DialogTitle>
+                        <DialogContent><Stack spacing={2} pt={1}>
+                            {formError && <Alert severity="error">{formError}</Alert>}
+                            {Object.entries({name:"Customer name",mobileNumber:"Mobile number",email:"Email (optional)",address:"Address (optional)"}).map(([key,label])=><TextField key={key} label={label} value={customerForm[key]} required={key==="name"||key==="mobileNumber"} disabled={saving} fullWidth multiline={key==="address"} type={key==="email"?"email":"text"} inputProps={{maxLength:key==="mobileNumber"?10:255,inputMode:key==="mobileNumber"?"numeric":undefined}} onChange={e=>setCustomerForm(prev=>({...prev,[key]:e.target.value}))}/>)}
+                        </Stack></DialogContent>
+                        <DialogActions><Button disabled={saving} onClick={closeDialog}>Cancel</Button><Button type="submit" variant="contained" disabled={saving}>{saving?"Saving...":"Save Customer"}</Button></DialogActions>
+                    </Box>
+                </Dialog>
+                <Dialog open={dialog === "manage"} onClose={closeDialog} fullWidth maxWidth="md">
+                    <DialogTitle>Manage Customers</DialogTitle>
+                    <DialogContent><Stack spacing={2} pt={1}>
+                        <TextField fullWidth label="Search name, mobile, email or address" value={search} onChange={e=>setSearch(e.target.value)}/>
+                        {!filteredCustomers.length && <Typography color="text.secondary">No matching customers.</Typography>}
+                        {filteredCustomers.map(c=><Card key={c.id} variant="outlined" sx={{borderRadius:2}}><CardContent><Stack direction={{xs:"column",sm:"row"}} justifyContent="space-between" spacing={1}><Box sx={{overflowWrap:"anywhere"}}><Typography fontWeight={700}>{c.name}</Typography><Typography color="text.secondary">{c.mobileNumber}</Typography><Typography variant="body2">{c.email || ""}</Typography><Typography variant="body2">{c.address || ""}</Typography></Box><Stack direction="row"><Button onClick={()=>{setDialog(null);fetchBills(c.id);}}>View Bills</Button><Button onClick={()=>openCustomer(c)}>Edit</Button></Stack></Stack></CardContent></Card>)}
+                    </Stack></DialogContent>
+                    <DialogActions><Button onClick={closeDialog}>Close</Button></DialogActions>
+                </Dialog>
+                <Dialog open={dialog === "bill"} onClose={closeDialog} fullWidth maxWidth="sm">
+                    <Box component="form" onSubmit={saveBill}>
+                        <DialogTitle>Generate Milk Bill</DialogTitle>
+                        <DialogContent><Stack spacing={2} pt={1}>
+                            {formError && <Alert severity="error">{formError}</Alert>}
+                            <Typography fontWeight={600}>{selectedCustomer?.name} · {selectedCustomer?.mobileNumber}</Typography>
+                            {Object.entries({fromDate:"From date",toDate:"To date",totalMilkQuantity:"Milk quantity (litres)",ratePerLiter:"Rate per litre (₹)"}).map(([key,label])=>{
+                                const date=key.endsWith("Date");
+                                return <TextField key={key} label={label} required fullWidth disabled={saving} type={date?"date":"text"} InputLabelProps={date?{shrink:true}:undefined} inputProps={date?{max:today()}:{inputMode:"decimal"}} value={billForm[key]} onChange={e=>setBillForm(prev=>({...prev,[key]:e.target.value}))}/>;
+                            })}
+                            <Box sx={{bgcolor:"action.hover",p:2,borderRadius:2}}><Typography color="text.secondary">Estimated bill amount</Typography><Typography variant="h4" fontWeight={700}>{formatCurrency(previewAmount(billForm))}</Typography><Typography variant="caption">Final amount is calculated by the server.</Typography></Box>
+                        </Stack></DialogContent>
+                        <DialogActions><Button disabled={saving} onClick={closeDialog}>Cancel</Button><Button type="submit" variant="contained" color="success" disabled={saving}>{saving?"Generating...":"Generate Bill"}</Button></DialogActions>
+                    </Box>
+                </Dialog>
                 {/* Notifications */}
 
                 {message && (
@@ -921,7 +994,7 @@ function CustomerBills() {
                                             fullWidth
                                             variant="contained"
                                             color="success"
-                                            disabled={paymentInProgress}
+                                            disabled={busy}
                                             onClick={() => payBill(bill)}
                                             startIcon={
                                                 payingBillId === bill.id ? (
