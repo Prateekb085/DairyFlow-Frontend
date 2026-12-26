@@ -1,3 +1,4 @@
+
 import { useEffect, useState } from "react";
 
 import {
@@ -16,6 +17,9 @@ import {
   TableContainer,
   TableHead,
   TableRow,
+  Divider,
+  useTheme,
+  useMediaQuery,
 } from "@mui/material";
 
 import WaterDropIcon from "@mui/icons-material/WaterDrop";
@@ -33,6 +37,8 @@ import { useNavigate } from "react-router-dom";
 import api from "../../services/api";
 import FarmerLayout from "../../components/farmer/FarmerLayout";
 
+// Formatting
+
 const formatCurrency = (amount) =>
   Number(amount || 0).toLocaleString("en-IN", {
     style: "currency",
@@ -45,39 +51,80 @@ const formatMilk = (quantity) =>
 
 const formatDate = (date) =>
   date
-    ? new Date(`${String(date).split("T")[0]}T00:00:00`)
-        .toLocaleDateString("en-IN")
+    ? new Date(
+        `${String(date).split("T")[0]}T00:00:00`
+      ).toLocaleDateString("en-IN")
     : "-";
 
-// Reusable summary card
-function SummaryCard({ title, value, icon, color, subtitle }) {
+const panelStyle = {
+  p: { xs: 1.75, sm: 2.5, md: 3 },
+  borderRadius: { xs: "16px", md: "20px" },
+  border: "1px solid",
+  borderColor: "divider",
+  bgcolor: "background.paper",
+  backgroundImage: "none",
+  minWidth: 0,
+  boxSizing: "border-box",
+};
+
+// Responsive Summary Card
+
+function SummaryCard({
+  title,
+  value,
+  icon,
+  color,
+  subtitle,
+}) {
   return (
     <Paper
       elevation={0}
       sx={{
-        p: 3,
-        borderRadius: 4,
-        border: "1px solid",
-        borderColor: "divider",
+        ...panelStyle,
+
+        p: { xs: 1.5, sm: 2, md: 3 },
+
+        height: "100%",
+
         transition: "0.25s",
-        "&:hover": {
-          transform: "translateY(-4px)",
-          boxShadow: 4,
+
+        "@media (hover: hover)": {
+          "&:hover": {
+            transform: "translateY(-3px)",
+            boxShadow: 3,
+          },
         },
       }}
     >
       <Stack
-        direction="row"
+        direction={{
+          xs: "column",
+          sm: "row",
+        }}
         justifyContent="space-between"
-        alignItems="flex-start"
+        alignItems={{
+          xs: "flex-end",
+          sm: "flex-start",
+        }}
       >
         <Box
           sx={{
             bgcolor: `${color}18`,
-            color: color,
-            p: 1.5,
-            borderRadius: 3,
+            color,
+            width: { xs: 34, md: 48 },
+            height: { xs: 34, md: 48 },
+            borderRadius: "12px",
             display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            flexShrink: 0,
+
+            "& .MuiSvgIcon-root": {
+              fontSize: {
+                xs: 20,
+                md: 26,
+              },
+            },
           }}
         >
           {icon}
@@ -85,18 +132,36 @@ function SummaryCard({ title, value, icon, color, subtitle }) {
       </Stack>
 
       <Typography
-        variant="body2"
         color="text.secondary"
-        mt={2}
+        sx={{
+          mt: { xs: 1, md: 2 },
+
+          fontSize: {
+            xs: "0.75rem",
+            md: "0.875rem",
+          },
+
+          lineHeight: 1.5,
+        }}
       >
         {title}
       </Typography>
 
       <Typography
-        variant="h4"
         fontWeight={800}
         color={color}
-        mt={1}
+        sx={{
+          mt: 0.75,
+
+          fontSize: {
+            xs: "1.25rem",
+            sm: "1.6rem",
+            md: "1.9rem",
+          },
+
+          lineHeight: 1.3,
+          overflowWrap: "anywhere",
+        }}
       >
         {value}
       </Typography>
@@ -104,8 +169,17 @@ function SummaryCard({ title, value, icon, color, subtitle }) {
       <Typography
         variant="caption"
         color="text.secondary"
-        display="block"
-        mt={1}
+        sx={{
+          display: "block",
+          mt: 0.75,
+
+          fontSize: {
+            xs: "0.65rem",
+            md: "0.75rem",
+          },
+
+          lineHeight: 1.5,
+        }}
       >
         {subtitle}
       </Typography>
@@ -113,14 +187,277 @@ function SummaryCard({ title, value, icon, color, subtitle }) {
   );
 }
 
+// Today and Monthly Collection Card
+
+function CollectionCard({
+  title,
+  icon,
+  quantity,
+  earnings,
+}) {
+  return (
+    <Paper elevation={0} sx={panelStyle}>
+      <Stack
+        direction="row"
+        alignItems="center"
+        spacing={1}
+      >
+        {icon}
+
+        <Typography
+          fontWeight={700}
+          sx={{
+            fontSize: {
+              xs: "1rem",
+              md: "1.2rem",
+            },
+          }}
+        >
+          {title}
+        </Typography>
+      </Stack>
+
+      <Box
+        sx={{
+          display: "grid",
+          gridTemplateColumns:
+            "repeat(2, minmax(0, 1fr))",
+
+          gap: 1.5,
+          mt: { xs: 2, md: 3 },
+        }}
+      >
+        <Box sx={{ minWidth: 0 }}>
+          <Typography
+            variant="body2"
+            color="text.secondary"
+          >
+            Milk Quantity
+          </Typography>
+
+          <Typography
+            fontWeight={800}
+            color="primary.main"
+            sx={{
+              fontSize: {
+                xs: "1.3rem",
+                md: "2rem",
+              },
+              overflowWrap: "anywhere",
+              mt: 0.5,
+            }}
+          >
+            {formatMilk(quantity)}
+          </Typography>
+        </Box>
+
+        <Box
+          sx={{
+            minWidth: 0,
+            textAlign: "right",
+          }}
+        >
+          <Typography
+            variant="body2"
+            color="text.secondary"
+          >
+            Earnings
+          </Typography>
+
+          <Typography
+            fontWeight={800}
+            color="success.main"
+            sx={{
+              fontSize: {
+                xs: "1.3rem",
+                md: "2rem",
+              },
+              overflowWrap: "anywhere",
+              mt: 0.5,
+            }}
+          >
+            {formatCurrency(earnings)}
+          </Typography>
+        </Box>
+      </Box>
+    </Paper>
+  );
+}
+
+// Mobile Milk Record Field
+
+function RecordField({ label, value, color }) {
+  return (
+    <Box sx={{ minWidth: 0 }}>
+      <Typography
+        variant="caption"
+        color="text.secondary"
+      >
+        {label}
+      </Typography>
+
+      <Typography
+        variant="body2"
+        fontWeight={700}
+        color={color || "text.primary"}
+        sx={{
+          mt: 0.25,
+          overflowWrap: "anywhere",
+        }}
+      >
+        {value}
+      </Typography>
+    </Box>
+  );
+}
+
+// Mobile Recent Milk Card
+
+function MobileMilkCard({ entry }) {
+  return (
+    <Paper
+      variant="outlined"
+      sx={{
+        p: 1.5,
+        borderRadius: "12px",
+        backgroundImage: "none",
+        minWidth: 0,
+      }}
+    >
+      <Stack
+        direction="row"
+        justifyContent="space-between"
+        alignItems="center"
+        gap={1}
+      >
+        <Stack
+          direction="row"
+          spacing={1}
+          alignItems="center"
+          sx={{ minWidth: 0 }}
+        >
+          <WaterDropIcon
+            color="primary"
+            fontSize="small"
+          />
+
+          <Typography
+            variant="body2"
+            fontWeight={700}
+          >
+            {formatDate(entry.collectionDate)}
+          </Typography>
+        </Stack>
+
+        <Chip
+          label={entry.shift || "-"}
+          size="small"
+          color={
+            entry.shift?.toUpperCase() ===
+            "MORNING"
+              ? "warning"
+              : "primary"
+          }
+          variant="outlined"
+          sx={{ fontSize: "0.65rem" }}
+        />
+      </Stack>
+
+      <Divider sx={{ my: 1.5 }} />
+
+      <Box
+        sx={{
+          display: "grid",
+          gridTemplateColumns:
+            "repeat(2, minmax(0, 1fr))",
+
+          gap: 1.5,
+        }}
+      >
+        <RecordField
+          label="Milk Type"
+          value={entry.milkType || "-"}
+        />
+
+        <RecordField
+          label="Quantity"
+          value={formatMilk(entry.quantity)}
+        />
+
+        <RecordField
+          label="Fat"
+          value={
+            entry.fat == null
+              ? "-"
+              : `${entry.fat}%`
+          }
+        />
+
+        <RecordField
+          label="Rate / L"
+          value={formatCurrency(
+            entry.ratePerLiter
+          )}
+        />
+      </Box>
+
+      <Divider sx={{ my: 1.5 }} />
+
+      <Stack
+        direction="row"
+        justifyContent="space-between"
+        alignItems="center"
+        gap={1}
+      >
+        <Typography
+          variant="body2"
+          color="text.secondary"
+        >
+          Total Amount
+        </Typography>
+
+        <Typography
+          fontWeight={800}
+          color="success.main"
+          sx={{
+            fontSize: "1.1rem",
+            overflowWrap: "anywhere",
+          }}
+        >
+          {formatCurrency(entry.totalAmount)}
+        </Typography>
+      </Stack>
+    </Paper>
+  );
+}
+
+// Main Farmer Dashboard
+
 export default function FarmerDashboard() {
   const navigate = useNavigate();
+  const theme = useTheme();
 
-  const [dashboard, setDashboard] = useState(null);
-  const [milkHistory, setMilkHistory] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const isMobile = useMediaQuery(
+    theme.breakpoints.down("sm")
+  );
+
+  const isDark = theme.palette.mode === "dark";
+
+  const [dashboard, setDashboard] =
+    useState(null);
+
+  const [milkHistory, setMilkHistory] =
+    useState([]);
+
+  const [loading, setLoading] =
+    useState(true);
+
   const [error, setError] = useState("");
-  const [historyError, setHistoryError] = useState("");
+
+  const [historyError, setHistoryError] =
+    useState("");
+
+  // Load Dashboard
 
   const loadDashboard = async () => {
     setLoading(true);
@@ -137,14 +474,25 @@ export default function FarmerDashboard() {
         setDashboard(results[0].value.data);
       } else {
         setDashboard(null);
-        setError("Unable to load farmer dashboard.");
+
+        setError(
+          "Unable to load farmer dashboard."
+        );
       }
 
-      if (results[1].status === "fulfilled") {
-        setMilkHistory(results[1].value.data || []);
+      if (
+        results[1].status === "fulfilled" &&
+        Array.isArray(results[1].value.data)
+      ) {
+        setMilkHistory(
+          results[1].value.data
+        );
       } else {
         setMilkHistory([]);
-        setHistoryError("Unable to load milk history.");
+
+        setHistoryError(
+          "Unable to load milk history."
+        );
       }
     } finally {
       setLoading(false);
@@ -155,21 +503,29 @@ export default function FarmerDashboard() {
     loadDashboard();
   }, []);
 
-  // Generate last seven days of milk collection
+  // Generate Last Seven Days Milk Collection
+
   const weeklyData = Array.from(
     { length: 7 },
     (_, index) => {
       const date = new Date();
 
-      date.setDate(date.getDate() - (6 - index));
+      date.setDate(
+        date.getDate() - (6 - index)
+      );
 
       const year = date.getFullYear();
-      const month = String(date.getMonth() + 1)
-        .padStart(2, "0");
-      const day = String(date.getDate())
-        .padStart(2, "0");
 
-      const dateString = `${year}-${month}-${day}`;
+      const month = String(
+        date.getMonth() + 1
+      ).padStart(2, "0");
+
+      const day = String(
+        date.getDate()
+      ).padStart(2, "0");
+
+      const dateString =
+        `${year}-${month}-${day}`;
 
       const quantity = milkHistory
         .filter(
@@ -185,26 +541,35 @@ export default function FarmerDashboard() {
 
       return {
         date: dateString,
+
         day: date.toLocaleDateString("en-IN", {
           weekday: "short",
         }),
+
         quantity,
       };
     }
   );
 
   const maxQuantity = Math.max(
-    ...weeklyData.map((item) => item.quantity),
+    ...weeklyData.map(
+      (item) => item.quantity
+    ),
     1
   );
 
+  // Latest Five Milk Records
+
   const recentMilk = [...milkHistory]
     .sort((a, b) =>
-      String(b.collectionDate || "").localeCompare(
-        String(a.collectionDate || "")
-      )
+      String(b.collectionDate || "")
+        .localeCompare(
+          String(a.collectionDate || "")
+        )
     )
     .slice(0, 5);
+
+  // Actual Payment Percentage
 
   const paidPercentage =
     Number(dashboard?.totalEarnings) > 0
@@ -212,8 +577,13 @@ export default function FarmerDashboard() {
           100,
           Math.max(
             0,
-            (Number(dashboard?.paidAmount || 0) /
-              Number(dashboard.totalEarnings)) *
+
+            (Number(
+              dashboard?.paidAmount || 0
+            ) /
+              Number(
+                dashboard.totalEarnings
+              )) *
               100
           )
         )
@@ -224,7 +594,7 @@ export default function FarmerDashboard() {
       {loading ? (
         <Box
           sx={{
-            minHeight: "70vh",
+            minHeight: "65vh",
             display: "flex",
             justifyContent: "center",
             alignItems: "center",
@@ -247,16 +617,28 @@ export default function FarmerDashboard() {
           {error}
         </Alert>
       ) : (
-        <Stack spacing={3}>
-
+        <Stack
+          spacing={{ xs: 1.75, md: 3 }}
+          sx={{
+            width: "100%",
+            minWidth: 0,
+          }}
+        >
           {/* Welcome Banner */}
+
           <Paper
             elevation={0}
             sx={{
-              p: { xs: 3, md: 4 },
-              borderRadius: 4,
+              p: { xs: 2, sm: 3, md: 4 },
+
+              borderRadius: {
+                xs: "16px",
+                md: "20px",
+              },
+
               background:
                 "linear-gradient(135deg, #14532D, #16A34A)",
+
               color: "#FFFFFF",
               overflow: "hidden",
             }}
@@ -265,31 +647,57 @@ export default function FarmerDashboard() {
               direction="row"
               justifyContent="space-between"
               alignItems="center"
+              gap={2}
             >
-              <Box>
+              <Box sx={{ flex: 1, minWidth: 0 }}>
                 <Chip
                   label={`Farmer Code: ${
                     dashboard?.farmerCode || "-"
                   }`}
+                  size={isMobile ? "small" : "medium"}
                   sx={{
-                    bgcolor: "rgba(255,255,255,0.15)",
+                    bgcolor:
+                      "rgba(255,255,255,0.15)",
+
                     color: "#FFFFFF",
-                    mb: 2,
+                    mb: 1.5,
+                    maxWidth: "100%",
                   }}
                 />
 
                 <Typography
-                  variant="h4"
                   fontWeight={800}
+                  sx={{
+                    fontSize: {
+                      xs: "1.4rem",
+                      sm: "1.8rem",
+                      md: "2.125rem",
+                    },
+
+                    lineHeight: 1.3,
+                    overflowWrap: "anywhere",
+                  }}
                 >
-                  Welcome, {dashboard?.farmerName}!
+                  Welcome,{" "}
+                  {dashboard?.farmerName || "Farmer"}!
                 </Typography>
 
                 <Typography
-                  sx={{ mt: 1, opacity: 0.85 }}
+                  sx={{
+                    mt: 1,
+                    opacity: 0.9,
+
+                    fontSize: {
+                      xs: "0.8rem",
+                      md: "1rem",
+                    },
+
+                    lineHeight: 1.6,
+                  }}
                 >
-                  Track your milk collection, earnings
-                  and payments in one place.
+                  Track your milk collection,
+                  earnings and payments in one
+                  place.
                 </Typography>
 
                 <Button
@@ -297,9 +705,27 @@ export default function FarmerDashboard() {
                   startIcon={<RefreshIcon />}
                   onClick={loadDashboard}
                   sx={{
-                    mt: 3,
+                    mt: 2,
+                    minHeight: 42,
                     color: "#FFFFFF",
-                    borderColor: "#FFFFFF",
+
+                    borderColor:
+                      "rgba(255,255,255,0.8)",
+
+                    borderRadius: "10px",
+                    textTransform: "none",
+
+                    fontSize: {
+                      xs: "0.75rem",
+                      md: "0.875rem",
+                    },
+
+                    "&:hover": {
+                      borderColor: "#FFFFFF",
+
+                      bgcolor:
+                        "rgba(255,255,255,0.1)",
+                    },
                   }}
                 >
                   Refresh Dashboard
@@ -310,6 +736,7 @@ export default function FarmerDashboard() {
                 sx={{
                   fontSize: 140,
                   opacity: 0.2,
+
                   display: {
                     xs: "none",
                     md: "block",
@@ -320,31 +747,42 @@ export default function FarmerDashboard() {
           </Paper>
 
           {/* Reconciliation Warning */}
+
           {dashboard?.reconciliationRequired && (
             <Alert severity="warning">
               Your payment records require
-              reconciliation. Please contact the
-              dairy administrator.
+              reconciliation. Please contact
+              the dairy administrator.
             </Alert>
           )}
 
           {/* Main Summary Cards */}
+
           <Box
             sx={{
               display: "grid",
+
               gridTemplateColumns: {
-                xs: "1fr",
-                sm: "repeat(2, 1fr)",
-                xl: "repeat(4, 1fr)",
+                xs: "repeat(2, minmax(0, 1fr))",
+                xl: "repeat(4, minmax(0, 1fr))",
               },
-              gap: 3,
+
+              gap: {
+                xs: 1.25,
+                sm: 2,
+                md: 3,
+              },
             }}
           >
             <SummaryCard
               title="Total Milk Collection"
-              value={formatMilk(dashboard?.totalMilk)}
+              value={formatMilk(
+                dashboard?.totalMilk
+              )}
               icon={<WaterDropIcon />}
-              color="#2563EB"
+              color={
+                isDark ? "#60A5FA" : "#2563EB"
+              }
               subtitle="Lifetime milk collection"
             />
 
@@ -354,7 +792,9 @@ export default function FarmerDashboard() {
                 dashboard?.totalEarnings
               )}
               icon={<CurrencyRupeeIcon />}
-              color="#16A34A"
+              color={
+                isDark ? "#4ADE80" : "#16A34A"
+              }
               subtitle="Lifetime milk earnings"
             />
 
@@ -364,7 +804,9 @@ export default function FarmerDashboard() {
                 dashboard?.paidAmount
               )}
               icon={<AccountBalanceWalletIcon />}
-              color="#0891B2"
+              color={
+                isDark ? "#22D3EE" : "#0891B2"
+              }
               subtitle="Actual payments received"
             />
 
@@ -378,171 +820,80 @@ export default function FarmerDashboard() {
                     )
               }
               icon={<PendingActionsIcon />}
-              color="#D97706"
+              color={
+                isDark ? "#FBBF24" : "#D97706"
+              }
               subtitle="Outstanding actual balance"
             />
           </Box>
 
           {/* Today and Monthly Overview */}
+
           <Box
             sx={{
               display: "grid",
+
               gridTemplateColumns: {
-                xs: "1fr",
-                md: "repeat(2, 1fr)",
+                xs: "minmax(0, 1fr)",
+                md: "repeat(2, minmax(0, 1fr))",
               },
-              gap: 3,
+
+              gap: {
+                xs: 1.5,
+                md: 3,
+              },
             }}
           >
-            <Paper
-              elevation={0}
-              sx={{
-                p: 3,
-                borderRadius: 4,
-                border: "1px solid",
-                borderColor: "divider",
-              }}
-            >
-              <Stack
-                direction="row"
-                spacing={1}
-                alignItems="center"
-              >
-                <TodayIcon color="primary" />
+            <CollectionCard
+              title="Today's Collection"
+              icon={<TodayIcon color="primary" />}
+              quantity={dashboard?.todayMilk}
+              earnings={dashboard?.todayEarnings}
+            />
 
-                <Typography
-                  variant="h6"
-                  fontWeight={700}
-                >
-                  Today's Collection
-                </Typography>
-              </Stack>
-
-              <Stack
-                direction="row"
-                justifyContent="space-between"
-                mt={3}
-              >
-                <Box>
-                  <Typography color="text.secondary">
-                    Milk Quantity
-                  </Typography>
-
-                  <Typography
-                    variant="h4"
-                    fontWeight={800}
-                    color="primary.main"
-                  >
-                    {formatMilk(dashboard?.todayMilk)}
-                  </Typography>
-                </Box>
-
-                <Box textAlign="right">
-                  <Typography color="text.secondary">
-                    Earnings
-                  </Typography>
-
-                  <Typography
-                    variant="h4"
-                    fontWeight={800}
-                    color="success.main"
-                  >
-                    {formatCurrency(
-                      dashboard?.todayEarnings
-                    )}
-                  </Typography>
-                </Box>
-              </Stack>
-            </Paper>
-
-            <Paper
-              elevation={0}
-              sx={{
-                p: 3,
-                borderRadius: 4,
-                border: "1px solid",
-                borderColor: "divider",
-              }}
-            >
-              <Stack
-                direction="row"
-                spacing={1}
-                alignItems="center"
-              >
+            <CollectionCard
+              title="This Month"
+              icon={
                 <CalendarMonthIcon color="success" />
-
-                <Typography
-                  variant="h6"
-                  fontWeight={700}
-                >
-                  This Month
-                </Typography>
-              </Stack>
-
-              <Stack
-                direction="row"
-                justifyContent="space-between"
-                mt={3}
-              >
-                <Box>
-                  <Typography color="text.secondary">
-                    Milk Quantity
-                  </Typography>
-
-                  <Typography
-                    variant="h4"
-                    fontWeight={800}
-                    color="primary.main"
-                  >
-                    {formatMilk(
-                      dashboard?.monthlyMilk
-                    )}
-                  </Typography>
-                </Box>
-
-                <Box textAlign="right">
-                  <Typography color="text.secondary">
-                    Earnings
-                  </Typography>
-
-                  <Typography
-                    variant="h4"
-                    fontWeight={800}
-                    color="success.main"
-                  >
-                    {formatCurrency(
-                      dashboard?.monthlyEarnings
-                    )}
-                  </Typography>
-                </Box>
-              </Stack>
-            </Paper>
+              }
+              quantity={dashboard?.monthlyMilk}
+              earnings={
+                dashboard?.monthlyEarnings
+              }
+            />
           </Box>
 
           {/* Charts and Payment Overview */}
+
           <Box
             sx={{
               display: "grid",
+
               gridTemplateColumns: {
-                xs: "1fr",
-                lg: "2fr 1fr",
+                xs: "minmax(0, 1fr)",
+                lg: "minmax(0, 2fr) minmax(0, 1fr)",
               },
-              gap: 3,
+
+              gap: {
+                xs: 1.5,
+                md: 3,
+              },
             }}
           >
-            {/* Weekly Milk Chart */}
+            {/* Weekly Milk Collection */}
+
             <Paper
               elevation={0}
-              sx={{
-                p: 3,
-                borderRadius: 4,
-                border: "1px solid",
-                borderColor: "divider",
-              }}
+              sx={panelStyle}
             >
               <Typography
-                variant="h6"
                 fontWeight={700}
+                sx={{
+                  fontSize: {
+                    xs: "1rem",
+                    md: "1.2rem",
+                  },
+                }}
               >
                 Weekly Milk Collection
               </Typography>
@@ -550,12 +901,16 @@ export default function FarmerDashboard() {
               <Typography
                 variant="body2"
                 color="text.secondary"
+                sx={{ mt: 0.5 }}
               >
                 Last 7 days collection in liters
               </Typography>
 
               {historyError ? (
-                <Alert severity="error" sx={{ mt: 2 }}>
+                <Alert
+                  severity="error"
+                  sx={{ mt: 2 }}
+                >
                   {historyError}
                 </Alert>
               ) : (
@@ -564,9 +919,19 @@ export default function FarmerDashboard() {
                     display: "flex",
                     alignItems: "flex-end",
                     justifyContent: "space-around",
-                    height: 250,
-                    gap: 1,
-                    mt: 3,
+
+                    height: {
+                      xs: 205,
+                      md: 250,
+                    },
+
+                    gap: {
+                      xs: 0.5,
+                      md: 1,
+                    },
+
+                    mt: 2,
+                    minWidth: 0,
                   }}
                 >
                   {weeklyData.map((item) => (
@@ -576,35 +941,62 @@ export default function FarmerDashboard() {
                         flex: 1,
                         height: "100%",
                         display: "flex",
-                        flexDirection: "column",
+
+                        flexDirection:
+                          "column",
+
                         alignItems: "center",
-                        justifyContent: "flex-end",
+
+                        justifyContent:
+                          "flex-end",
+
                         minWidth: 0,
                       }}
                     >
                       <Typography
-                        variant="caption"
                         fontWeight={700}
-                        mb={1}
+                        sx={{
+                          mb: 1,
+
+                          fontSize: {
+                            xs: "0.65rem",
+                            md: "0.8rem",
+                          },
+
+                          overflowWrap:
+                            "anywhere",
+                        }}
                       >
                         {item.quantity.toFixed(1)}
                       </Typography>
 
                       <Box
-                        title={`${item.date}: ${
-                          item.quantity
-                        } L`}
+                        title={`${item.date}: ${item.quantity} L`}
                         sx={{
-                          width: "70%",
+                          width: "75%",
                           maxWidth: 48,
-                          height: `${
-                            (item.quantity /
-                              maxQuantity) *
-                            185
-                          }px`,
+
+                          height: {
+                            xs: `${
+                              (item.quantity /
+                                maxQuantity) *
+                              145
+                            }px`,
+
+                            md: `${
+                              (item.quantity /
+                                maxQuantity) *
+                              185
+                            }px`,
+                          },
+
                           bgcolor: "#16A34A",
-                          borderRadius: "8px 8px 0 0",
+
+                          borderRadius:
+                            "6px 6px 0 0",
+
                           transition: "0.3s",
+
                           "&:hover": {
                             bgcolor: "#15803D",
                           },
@@ -612,9 +1004,15 @@ export default function FarmerDashboard() {
                       />
 
                       <Typography
-                        variant="caption"
                         color="text.secondary"
-                        mt={1}
+                        sx={{
+                          mt: 1,
+
+                          fontSize: {
+                            xs: "0.65rem",
+                            md: "0.75rem",
+                          },
+                        }}
                       >
                         {item.day}
                       </Typography>
@@ -625,52 +1023,95 @@ export default function FarmerDashboard() {
             </Paper>
 
             {/* Payment Overview */}
+
             <Paper
               elevation={0}
-              sx={{
-                p: 3,
-                borderRadius: 4,
-                border: "1px solid",
-                borderColor: "divider",
-              }}
+              sx={panelStyle}
             >
               <Typography
-                variant="h6"
                 fontWeight={700}
+                sx={{
+                  fontSize: {
+                    xs: "1rem",
+                    md: "1.2rem",
+                  },
+                }}
               >
                 Payment Overview
               </Typography>
 
-              <Stack spacing={3} mt={3}>
-                <Box>
-                  <Typography color="text.secondary">
-                    Total Earnings
-                  </Typography>
+              <Stack
+                spacing={{ xs: 2, md: 3 }}
+                mt={2}
+              >
+                <Box
+                  sx={{
+                    display: "grid",
 
-                  <Typography
-                    variant="h5"
-                    fontWeight={800}
-                  >
-                    {formatCurrency(
-                      dashboard?.totalEarnings
-                    )}
-                  </Typography>
-                </Box>
+                    gridTemplateColumns: {
+                      xs: "repeat(2, minmax(0, 1fr))",
+                      lg: "minmax(0, 1fr)",
+                    },
 
-                <Box>
-                  <Typography color="success.main">
-                    Actual Paid
-                  </Typography>
+                    gap: 2,
+                  }}
+                >
+                  <Box sx={{ minWidth: 0 }}>
+                    <Typography
+                      variant="body2"
+                      color="text.secondary"
+                    >
+                      Total Earnings
+                    </Typography>
 
-                  <Typography
-                    variant="h5"
-                    fontWeight={800}
-                    color="success.main"
-                  >
-                    {formatCurrency(
-                      dashboard?.paidAmount
-                    )}
-                  </Typography>
+                    <Typography
+                      fontWeight={800}
+                      sx={{
+                        fontSize: {
+                          xs: "1.25rem",
+                          md: "1.5rem",
+                        },
+
+                        overflowWrap:
+                          "anywhere",
+
+                        mt: 0.5,
+                      }}
+                    >
+                      {formatCurrency(
+                        dashboard?.totalEarnings
+                      )}
+                    </Typography>
+                  </Box>
+
+                  <Box sx={{ minWidth: 0 }}>
+                    <Typography
+                      variant="body2"
+                      color="success.main"
+                    >
+                      Actual Paid
+                    </Typography>
+
+                    <Typography
+                      fontWeight={800}
+                      color="success.main"
+                      sx={{
+                        fontSize: {
+                          xs: "1.25rem",
+                          md: "1.5rem",
+                        },
+
+                        overflowWrap:
+                          "anywhere",
+
+                        mt: 0.5,
+                      }}
+                    >
+                      {formatCurrency(
+                        dashboard?.paidAmount
+                      )}
+                    </Typography>
+                  </Box>
                 </Box>
 
                 {!dashboard?.reconciliationRequired && (
@@ -678,7 +1119,9 @@ export default function FarmerDashboard() {
                     <Stack
                       direction="row"
                       justifyContent="space-between"
+                      alignItems="center"
                       mb={1}
+                      gap={1}
                     >
                       <Typography variant="body2">
                         Payment Progress
@@ -697,7 +1140,7 @@ export default function FarmerDashboard() {
                       value={paidPercentage}
                       color="success"
                       sx={{
-                        height: 10,
+                        height: 8,
                         borderRadius: 5,
                       }}
                     />
@@ -724,6 +1167,12 @@ export default function FarmerDashboard() {
                   onClick={() =>
                     navigate("/farmer/payments")
                   }
+                  fullWidth
+                  sx={{
+                    minHeight: 44,
+                    borderRadius: "10px",
+                    textTransform: "none",
+                  }}
                 >
                   View Payments
                 </Button>
@@ -732,36 +1181,44 @@ export default function FarmerDashboard() {
           </Box>
 
           {/* Recent Milk Collection */}
+
           <Paper
             elevation={0}
-            sx={{
-              p: 3,
-              borderRadius: 4,
-              border: "1px solid",
-              borderColor: "divider",
-            }}
+            sx={panelStyle}
           >
             <Stack
               direction="row"
               justifyContent="space-between"
               alignItems="center"
-              mb={3}
-              flexWrap="wrap"
-              gap={2}
+              mb={2}
+              gap={1}
             >
-              <Box>
+              <Box sx={{ minWidth: 0 }}>
                 <Typography
-                  variant="h6"
                   fontWeight={700}
+                  sx={{
+                    fontSize: {
+                      xs: "1rem",
+                      md: "1.2rem",
+                    },
+                  }}
                 >
                   Recent Milk Collection
                 </Typography>
 
                 <Typography
-                  variant="body2"
                   color="text.secondary"
+                  sx={{
+                    fontSize: {
+                      xs: "0.75rem",
+                      md: "0.875rem",
+                    },
+
+                    mt: 0.5,
+                  }}
                 >
-                  Your latest milk collection records
+                  Your latest milk collection
+                  records
                 </Typography>
               </Box>
 
@@ -770,6 +1227,16 @@ export default function FarmerDashboard() {
                 onClick={() =>
                   navigate("/farmer/milk-history")
                 }
+                sx={{
+                  flexShrink: 0,
+                  whiteSpace: "nowrap",
+                  textTransform: "none",
+
+                  fontSize: {
+                    xs: "0.75rem",
+                    md: "0.875rem",
+                  },
+                }}
               >
                 View All
               </Button>
@@ -779,8 +1246,46 @@ export default function FarmerDashboard() {
               <Alert severity="error">
                 {historyError}
               </Alert>
+            ) : recentMilk.length === 0 ? (
+              <Box
+                sx={{
+                  py: 4,
+                  textAlign: "center",
+                }}
+              >
+                <WaterDropIcon
+                  sx={{
+                    fontSize: 38,
+                    color: "text.disabled",
+                    mb: 1,
+                  }}
+                />
+
+                <Typography color="text.secondary">
+                  No milk collection records found.
+                </Typography>
+              </Box>
+            ) : isMobile ? (
+              // Mobile Record Cards
+
+              <Stack spacing={1.25}>
+                {recentMilk.map((entry, index) => (
+                  <MobileMilkCard
+                    key={entry.id ?? index}
+                    entry={entry}
+                  />
+                ))}
+              </Stack>
             ) : (
-              <TableContainer>
+              // Desktop Table
+
+              <TableContainer
+                sx={{
+                  width: "100%",
+                  maxWidth: "100%",
+                  overflowX: "auto",
+                }}
+              >
                 <Table sx={{ minWidth: 650 }}>
                   <TableHead>
                     <TableRow>
@@ -795,71 +1300,66 @@ export default function FarmerDashboard() {
                   </TableHead>
 
                   <TableBody>
-                    {recentMilk.length === 0 ? (
-                      <TableRow>
+                    {recentMilk.map((entry, index) => (
+                      <TableRow
+                        key={entry.id ?? index}
+                        hover
+                      >
+                        <TableCell>
+                          {formatDate(
+                            entry.collectionDate
+                          )}
+                        </TableCell>
+
+                        <TableCell>
+                          <Chip
+                            label={entry.shift || "-"}
+                            size="small"
+                            color={
+                              entry.shift
+                                ?.toUpperCase() ===
+                              "MORNING"
+                                ? "warning"
+                                : "primary"
+                            }
+                            variant="outlined"
+                          />
+                        </TableCell>
+
+                        <TableCell>
+                          {entry.milkType || "-"}
+                        </TableCell>
+
+                        <TableCell>
+                          {formatMilk(
+                            entry.quantity
+                          )}
+                        </TableCell>
+
+                        <TableCell>
+                          {entry.fat == null
+                            ? "-"
+                            : `${entry.fat}%`}
+                        </TableCell>
+
+                        <TableCell>
+                          {formatCurrency(
+                            entry.ratePerLiter
+                          )}
+                        </TableCell>
+
                         <TableCell
-                          colSpan={7}
-                          align="center"
+                          sx={{
+                            fontWeight: 700,
+                            color: "success.main",
+                          }}
                         >
-                          No milk collection records
-                          found.
+                          {formatCurrency(
+                            entry.totalAmount
+                          )}
                         </TableCell>
                       </TableRow>
-                    ) : (
-                      recentMilk.map((entry, index) => (
-                        <TableRow key={index} hover>
-                          <TableCell>
-                            {formatDate(
-                              entry.collectionDate
-                            )}
-                          </TableCell>
-
-                          <TableCell>
-                            <Chip
-                              label={entry.shift || "-"}
-                              size="small"
-                              color={
-                                entry.shift
-                                  ?.toUpperCase() ===
-                                "MORNING"
-                                  ? "warning"
-                                  : "primary"
-                              }
-                              variant="outlined"
-                            />
-                          </TableCell>
-
-                          <TableCell>
-                            {entry.milkType}
-                          </TableCell>
-
-                          <TableCell>
-                            {formatMilk(entry.quantity)}
-                          </TableCell>
-
-                          <TableCell>
-                            {entry.fat}%
-                          </TableCell>
-
-                          <TableCell>
-                            {formatCurrency(
-                              entry.ratePerLiter
-                            )}
-                          </TableCell>
-
-                          <TableCell
-                            sx={{
-                              fontWeight: 700,
-                              color: "success.main",
-                            }}
-                          >
-                            {formatCurrency(
-                              entry.totalAmount
-                            )}
-                          </TableCell>
-                        </TableRow>
-                      ))
-                    )}
+                    ))}
                   </TableBody>
                 </Table>
               </TableContainer>

@@ -41,6 +41,16 @@ const emptyPasswords = {
   confirmPassword: "",
 };
 
+const cardStyle = {
+  p: { xs: 1.5, sm: 2.5 },
+  borderRadius: 3,
+  border: "1px solid",
+  borderColor: "divider",
+  boxShadow: "none",
+  minWidth: 0,
+};
+
+// Reusable Password Field
 function PasswordField({
   label,
   name,
@@ -48,6 +58,8 @@ function PasswordField({
   onChange,
   autoComplete,
   disabled,
+  error,
+  helperText,
 }) {
   const [show, setShow] = useState(false);
 
@@ -60,6 +72,9 @@ function PasswordField({
       onChange={onChange}
       autoComplete={autoComplete}
       disabled={disabled}
+      error={!!error}
+      helperText={helperText}
+      size="small"
       fullWidth
       required
       InputProps={{
@@ -69,18 +84,198 @@ function PasswordField({
               type="button"
               onClick={() => setShow(!show)}
               edge="end"
+              size="small"
+              disabled={disabled}
               aria-label={`Toggle ${label} visibility`}
             >
               {show ? (
-                <VisibilityOffIcon />
+                <VisibilityOffIcon fontSize="small" />
               ) : (
-                <VisibilityIcon />
+                <VisibilityIcon fontSize="small" />
               )}
             </IconButton>
           </InputAdornment>
         ),
       }}
     />
+  );
+}
+
+// Reusable Section Header
+function SectionHeader({ icon, title, subtitle, color }) {
+  return (
+    <Stack
+      direction="row"
+      alignItems="center"
+      spacing={1.5}
+    >
+      <Box
+        sx={{
+          width: { xs: 40, sm: 46 },
+          height: { xs: 40, sm: 46 },
+          borderRadius: 2,
+          bgcolor: `${color}15`,
+          color,
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          flexShrink: 0,
+        }}
+      >
+        {icon}
+      </Box>
+
+      <Box sx={{ minWidth: 0 }}>
+        <Typography
+          fontWeight={700}
+          sx={{
+            fontSize: {
+              xs: 15,
+              sm: 17,
+            },
+          }}
+        >
+          {title}
+        </Typography>
+
+        <Typography
+          color="text.secondary"
+          sx={{
+            fontSize: {
+              xs: 11,
+              sm: 13,
+            },
+          }}
+        >
+          {subtitle}
+        </Typography>
+      </Box>
+    </Stack>
+  );
+}
+
+// Theme Selection Card
+function ThemeCard({ mode, selected, onSelect }) {
+  const isLight = mode === "light";
+
+  return (
+    <Button
+      variant="outlined"
+      onClick={onSelect}
+      aria-pressed={selected}
+      sx={{
+        p: { xs: 1, sm: 1.5 },
+        minWidth: 0,
+        borderRadius: 2,
+        borderColor: selected
+          ? "success.main"
+          : "divider",
+        borderWidth: selected ? 2 : 1,
+        bgcolor: selected
+          ? "rgba(22,163,74,0.06)"
+          : "transparent",
+        color: "text.primary",
+        textTransform: "none",
+        display: "flex",
+        flexDirection: "column",
+        gap: 1,
+      }}
+    >
+      {/* Theme Preview */}
+      <Box
+        sx={{
+          width: "100%",
+          height: { xs: 64, sm: 85 },
+          borderRadius: 1.5,
+          bgcolor: isLight
+            ? "#F1F5F9"
+            : "#0F172A",
+          border: "1px solid #94A3B8",
+          overflow: "hidden",
+          display: "flex",
+        }}
+      >
+        <Box
+          sx={{
+            width: "27%",
+            bgcolor: "#1E293B",
+          }}
+        />
+
+        <Stack
+          spacing={0.8}
+          sx={{
+            flex: 1,
+            p: 1,
+          }}
+        >
+          <Box
+            sx={{
+              height: 8,
+              bgcolor: "#16A34A",
+              borderRadius: 0.7,
+            }}
+          />
+
+          <Box
+            sx={{
+              flex: 1,
+              bgcolor: isLight
+                ? "#FFFFFF"
+                : "#334155",
+              borderRadius: 0.7,
+            }}
+          />
+
+          <Box
+            sx={{
+              height: 8,
+              width: "65%",
+              bgcolor: isLight
+                ? "#CBD5E1"
+                : "#475569",
+              borderRadius: 0.7,
+            }}
+          />
+        </Stack>
+      </Box>
+
+      <Stack
+        direction="row"
+        alignItems="center"
+        justifyContent="center"
+        spacing={0.5}
+        sx={{
+          width: "100%",
+          minWidth: 0,
+        }}
+      >
+        {isLight ? (
+          <LightModeIcon sx={{ fontSize: 17 }} />
+        ) : (
+          <DarkModeIcon sx={{ fontSize: 17 }} />
+        )}
+
+        <Typography
+          fontWeight={600}
+          sx={{
+            fontSize: {
+              xs: 11,
+              sm: 13,
+            },
+          }}
+        >
+          {isLight ? "Light Mode" : "Dark Mode"}
+        </Typography>
+
+        {selected && (
+          <CheckCircleIcon
+            color="success"
+            sx={{ fontSize: 15 }}
+          />
+        )}
+      </Stack>
+    </Button>
   );
 }
 
@@ -98,10 +293,13 @@ export default function FarmerSettings() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+
   const [logoutOpen, setLogoutOpen] = useState(false);
+
   const [passwordChanged, setPasswordChanged] =
     useState(false);
 
+  // Handle Form Input
   const handlePasswordChange = (event) => {
     const { name, value } = event.target;
 
@@ -114,7 +312,7 @@ export default function FarmerSettings() {
     setSuccess("");
   };
 
-  // Password strength indicator
+  // Password Strength Indicator
   const password = passwords.newPassword;
 
   const requirements = [
@@ -160,6 +358,10 @@ export default function FarmerSettings() {
       ? "warning"
       : "success";
 
+  const passwordMismatch =
+    !!passwords.confirmPassword &&
+    passwords.newPassword !== passwords.confirmPassword;
+
   // Change Password
   const handleChangePassword = async (event) => {
     event.preventDefault();
@@ -196,8 +398,7 @@ export default function FarmerSettings() {
     }
 
     if (
-      passwords.currentPassword ===
-      passwords.newPassword
+      passwords.currentPassword === passwords.newPassword
     ) {
       setError(
         "New password must be different from current password."
@@ -206,8 +407,7 @@ export default function FarmerSettings() {
     }
 
     if (
-      passwords.newPassword !==
-      passwords.confirmPassword
+      passwords.newPassword !== passwords.confirmPassword
     ) {
       setError("Passwords do not match.");
       return;
@@ -225,9 +425,8 @@ export default function FarmerSettings() {
         "Password changed successfully. Please login again using your new password."
       );
 
-      setPasswords(emptyPasswords);
+      setPasswords({ ...emptyPasswords });
       setPasswordChanged(true);
-
     } catch (err) {
       const data = err.response?.data;
 
@@ -235,7 +434,7 @@ export default function FarmerSettings() {
         typeof data === "string"
           ? data
           : data?.message ||
-            "Unable to change password. Please check your current password."
+              "Unable to change password. Please check your current password."
       );
     } finally {
       setSaving(false);
@@ -250,163 +449,298 @@ export default function FarmerSettings() {
     navigate("/login", { replace: true });
   };
 
+  // Reset Password Form
   const resetForm = () => {
-    setPasswords(emptyPasswords);
+    setPasswords({ ...emptyPasswords });
     setError("");
     setSuccess("");
   };
 
-  const cardStyle = {
-    p: { xs: 2.5, md: 3 },
-    borderRadius: 4,
-    border: "1px solid",
-    borderColor: "divider",
-  };
-
   return (
     <FarmerLayout>
-      <Stack spacing={3}>
-
-        {/* Page Header */}
-        <Box>
-          <Typography variant="h4" fontWeight={800}>
-            Settings
-          </Typography>
-
-          <Typography color="text.secondary" mt={1}>
-            Manage your account security and
-            application preferences.
-          </Typography>
-        </Box>
-
-        {/* Security Section */}
-        <Paper elevation={0} sx={cardStyle}>
-          <Stack
-            direction="row"
-            spacing={2}
-            alignItems="center"
-          >
-            <Box
+      <Box
+        sx={{
+          width: "100%",
+          minWidth: 0,
+        }}
+      >
+        <Stack spacing={{ xs: 2, md: 3 }}>
+          {/* Page Header */}
+          <Box>
+            <Typography
+              fontWeight={800}
               sx={{
-                p: 1.5,
-                borderRadius: 3,
-                bgcolor: "rgba(22,163,74,0.12)",
-                color: "#16A34A",
-                display: "flex",
+                fontSize: {
+                  xs: "1.45rem",
+                  sm: "1.9rem",
+                },
               }}
             >
-              <SecurityIcon fontSize="large" />
-            </Box>
+              Settings
+            </Typography>
 
-            <Box>
-              <Typography variant="h6" fontWeight={700}>
-                Account Security
+            <Typography
+              color="text.secondary"
+              sx={{
+                fontSize: {
+                  xs: 12,
+                  sm: 14,
+                },
+                mt: 0.5,
+              }}
+            >
+              Manage your account security and preferences.
+            </Typography>
+          </Box>
+
+          {/* Responsive Settings Grid */}
+          <Box
+            sx={{
+              display: "grid",
+              gridTemplateColumns: {
+                xs: "1fr",
+                lg: "minmax(0, 1.3fr) minmax(0, 1fr)",
+              },
+              gap: { xs: 2, md: 3 },
+              alignItems: "start",
+            }}
+          >
+            {/* Account Security */}
+            <Paper sx={cardStyle}>
+              <SectionHeader
+                icon={<SecurityIcon />}
+                title="Account Security"
+                subtitle="Keep your DairyFlow account secure."
+                color="#16A34A"
+              />
+
+              <Divider sx={{ my: 2 }} />
+
+              <Typography
+                fontWeight={700}
+                sx={{
+                  fontSize: { xs: 14, sm: 16 },
+                  mb: 0.5,
+                }}
+              >
+                Change Password
               </Typography>
 
               <Typography
-                variant="body2"
+                variant="caption"
                 color="text.secondary"
+                display="block"
+                mb={2}
               >
-                Keep your DairyFlow account secure.
+                Set a new password for your account.
               </Typography>
-            </Box>
-          </Stack>
 
-          <Divider sx={{ my: 3 }} />
+              {error && (
+                <Alert
+                  severity="error"
+                  sx={{
+                    mb: 2,
+                    borderRadius: 2,
+                  }}
+                >
+                  {error}
+                </Alert>
+              )}
 
-          <Box
-            component="form"
-            onSubmit={handleChangePassword}
-          >
-            <Typography
-              variant="h6"
-              fontWeight={700}
-              mb={1}
-            >
-              Change Password
-            </Typography>
+              {success && (
+                <Alert
+                  severity="success"
+                  sx={{
+                    mb: 2,
+                    borderRadius: 2,
+                  }}
+                >
+                  {success}
+                </Alert>
+              )}
 
-            <Typography
-              variant="body2"
-              color="text.secondary"
-              mb={3}
-            >
-              Update your login password regularly.
-            </Typography>
+              <Box
+                component="form"
+                onSubmit={handleChangePassword}
+              >
+                <Stack spacing={2}>
+                  <PasswordField
+                    label="Current Password"
+                    name="currentPassword"
+                    value={passwords.currentPassword}
+                    onChange={handlePasswordChange}
+                    autoComplete="current-password"
+                    disabled={saving || passwordChanged}
+                  />
 
-            {error && (
-              <Alert severity="error" sx={{ mb: 3 }}>
-                {error}
-              </Alert>
-            )}
+                  <PasswordField
+                    label="New Password"
+                    name="newPassword"
+                    value={passwords.newPassword}
+                    onChange={handlePasswordChange}
+                    autoComplete="new-password"
+                    disabled={saving || passwordChanged}
+                  />
 
-            {success && (
-              <Alert severity="success" sx={{ mb: 3 }}>
-                {success}
-              </Alert>
-            )}
-
-            <Box
-              sx={{
-                display: "grid",
-                gridTemplateColumns: {
-                  xs: "1fr",
-                  lg: "1fr 1fr",
-                },
-                gap: 4,
-              }}
-            >
-              {/* Password Form */}
-              <Stack spacing={2.5}>
-                <PasswordField
-                  label="Current Password"
-                  name="currentPassword"
-                  value={passwords.currentPassword}
-                  onChange={handlePasswordChange}
-                  autoComplete="current-password"
-                  disabled={saving || passwordChanged}
-                />
-
-                <PasswordField
-                  label="New Password"
-                  name="newPassword"
-                  value={passwords.newPassword}
-                  onChange={handlePasswordChange}
-                  autoComplete="new-password"
-                  disabled={saving || passwordChanged}
-                />
-
-                <PasswordField
-                  label="Confirm New Password"
-                  name="confirmPassword"
-                  value={passwords.confirmPassword}
-                  onChange={handlePasswordChange}
-                  autoComplete="new-password"
-                  disabled={saving || passwordChanged}
-                />
-
-                {passwords.confirmPassword &&
-                  passwords.newPassword ===
-                    passwords.confirmPassword && (
-                    <Typography
-                      variant="body2"
-                      color="success.main"
+                  {/* Compact Password Strength */}
+                  {!passwordChanged && (
+                    <Box
+                      sx={{
+                        p: { xs: 1.5, sm: 2 },
+                        borderRadius: 2,
+                        bgcolor: "action.hover",
+                      }}
                     >
-                      Passwords match
-                    </Typography>
+                      <Stack
+                        direction="row"
+                        alignItems="center"
+                        justifyContent="space-between"
+                        spacing={1}
+                        mb={1}
+                      >
+                        <Typography
+                          variant="body2"
+                          fontWeight={600}
+                        >
+                          Password Strength
+                        </Typography>
+
+                        <Typography
+                          fontWeight={700}
+                          sx={{
+                            fontSize: 12,
+                            color: password
+                              ? `${strengthColor}.main`
+                              : "text.secondary",
+                          }}
+                        >
+                          {strengthLabel}
+                        </Typography>
+                      </Stack>
+
+                      <LinearProgress
+                        variant="determinate"
+                        value={(strength / 5) * 100}
+                        color={strengthColor}
+                        sx={{
+                          height: 7,
+                          borderRadius: 5,
+                        }}
+                      />
+
+                      <Typography
+                        variant="caption"
+                        color="text.secondary"
+                        display="block"
+                        mt={1.5}
+                        mb={1}
+                      >
+                        Recommended password guidelines
+                      </Typography>
+
+                      <Box
+                        sx={{
+                          display: "grid",
+                          gridTemplateColumns: {
+                            xs: "1fr",
+                            sm: "repeat(2, minmax(0, 1fr))",
+                          },
+                          gap: 1,
+                        }}
+                      >
+                        {requirements.map((item) => (
+                          <Stack
+                            key={item.label}
+                            direction="row"
+                            alignItems="center"
+                            spacing={0.7}
+                          >
+                            <CheckCircleIcon
+                              sx={{
+                                fontSize: 17,
+                                color: item.valid
+                                  ? "success.main"
+                                  : "text.disabled",
+                                flexShrink: 0,
+                              }}
+                            />
+
+                            <Typography
+                              sx={{
+                                fontSize: 11.5,
+                                color: item.valid
+                                  ? "success.main"
+                                  : "text.secondary",
+                              }}
+                            >
+                              {item.label}
+                            </Typography>
+                          </Stack>
+                        ))}
+                      </Box>
+                    </Box>
                   )}
 
-                <Stack direction="row" spacing={2}>
+                  <PasswordField
+                    label="Confirm New Password"
+                    name="confirmPassword"
+                    value={passwords.confirmPassword}
+                    onChange={handlePasswordChange}
+                    autoComplete="new-password"
+                    disabled={saving || passwordChanged}
+                    error={passwordMismatch}
+                    helperText={
+                      passwordMismatch
+                        ? "Passwords do not match."
+                        : ""
+                    }
+                  />
+
+                  {passwords.confirmPassword &&
+                    passwords.newPassword ===
+                      passwords.confirmPassword && (
+                      <Stack
+                        direction="row"
+                        alignItems="center"
+                        spacing={0.5}
+                      >
+                        <CheckCircleIcon
+                          color="success"
+                          fontSize="small"
+                        />
+
+                        <Typography
+                          variant="caption"
+                          color="success.main"
+                          fontWeight={600}
+                        >
+                          Passwords match
+                        </Typography>
+                      </Stack>
+                    )}
+
                   {passwordChanged ? (
                     <Button
                       variant="contained"
                       color="success"
                       onClick={handleLogout}
+                      fullWidth
+                      sx={{
+                        py: 1.2,
+                        borderRadius: 2,
+                        textTransform: "none",
+                      }}
                     >
                       Login Again
                     </Button>
                   ) : (
-                    <>
+                    <Stack
+                      direction={{
+                        xs: "column",
+                        sm: "row",
+                      }}
+                      spacing={1.5}
+                    >
                       <Button
                         type="submit"
                         variant="contained"
@@ -415,13 +749,19 @@ export default function FarmerSettings() {
                         startIcon={
                           saving ? (
                             <CircularProgress
-                              size={18}
+                              size={16}
                               color="inherit"
                             />
                           ) : (
-                            <LockIcon />
+                            <LockIcon fontSize="small" />
                           )
                         }
+                        sx={{
+                          flex: 1,
+                          py: 1.2,
+                          borderRadius: 2,
+                          textTransform: "none",
+                        }}
                       >
                         {saving
                           ? "Updating..."
@@ -429,401 +769,245 @@ export default function FarmerSettings() {
                       </Button>
 
                       <Button
+                        type="button"
                         variant="outlined"
                         onClick={resetForm}
                         disabled={saving}
+                        sx={{
+                          py: 1.1,
+                          px: 3,
+                          borderRadius: 2,
+                          textTransform: "none",
+                        }}
                       >
                         Reset
                       </Button>
-                    </>
+                    </Stack>
                   )}
                 </Stack>
-              </Stack>
+              </Box>
+            </Paper>
 
-              {/* Password Strength */}
-              <Box
-                sx={{
-                  p: 3,
-                  borderRadius: 3,
-                  bgcolor: "action.hover",
-                }}
-              >
-                <Typography fontWeight={700} mb={2}>
-                  Password Strength
-                </Typography>
+            {/* Appearance and Session Management */}
+            <Stack spacing={{ xs: 2, md: 3 }}>
+              {/* Appearance */}
+              <Paper sx={cardStyle}>
+                <SectionHeader
+                  icon={
+                    isDark ? (
+                      <DarkModeIcon />
+                    ) : (
+                      <LightModeIcon />
+                    )
+                  }
+                  title="Appearance"
+                  subtitle="Customize your application theme."
+                  color="#2563EB"
+                />
+
+                <Divider sx={{ my: 2 }} />
 
                 <Stack
                   direction="row"
+                  alignItems="center"
                   justifyContent="space-between"
-                  mb={1}
+                  spacing={1}
                 >
-                  <Typography
-                    variant="body2"
-                    color="text.secondary"
-                  >
-                    Security level
-                  </Typography>
-
-                  <Typography
-                    variant="body2"
-                    fontWeight={700}
-                    color={
-                      password
-                        ? `${strengthColor}.main`
-                        : "text.secondary"
-                    }
-                  >
-                    {strengthLabel}
-                  </Typography>
-                </Stack>
-
-                <LinearProgress
-                  variant="determinate"
-                  value={(strength / 5) * 100}
-                  color={strengthColor}
-                  sx={{
-                    height: 9,
-                    borderRadius: 5,
-                  }}
-                />
-
-                <Typography
-                  variant="body2"
-                  fontWeight={600}
-                  mt={3}
-                  mb={2}
-                >
-                  Recommended password guidelines
-                </Typography>
-
-                <Stack spacing={1.5}>
-                  {requirements.map((item) => (
-                    <Stack
-                      key={item.label}
-                      direction="row"
-                      alignItems="center"
-                      spacing={1}
+                  <Box>
+                    <Typography
+                      fontWeight={700}
+                      variant="body2"
                     >
-                      <CheckCircleIcon
-                        sx={{
-                          fontSize: 19,
-                          color: item.valid
-                            ? "success.main"
-                            : "text.disabled",
-                        }}
-                      />
-
-                      <Typography
-                        variant="body2"
-                        color={
-                          item.valid
-                            ? "success.main"
-                            : "text.secondary"
-                        }
-                      >
-                        {item.label}
-                      </Typography>
-                    </Stack>
-                  ))}
-                </Stack>
-              </Box>
-            </Box>
-          </Box>
-        </Paper>
-
-        {/* Appearance Section */}
-        <Paper elevation={0} sx={cardStyle}>
-          <Stack
-            direction="row"
-            alignItems="center"
-            spacing={2}
-          >
-            <Box
-              sx={{
-                p: 1.5,
-                borderRadius: 3,
-                bgcolor: "rgba(37,99,235,0.12)",
-                color: "#2563EB",
-                display: "flex",
-              }}
-            >
-              {isDark ? (
-                <DarkModeIcon fontSize="large" />
-              ) : (
-                <LightModeIcon fontSize="large" />
-              )}
-            </Box>
-
-            <Box>
-              <Typography variant="h6" fontWeight={700}>
-                Appearance
-              </Typography>
-
-              <Typography
-                variant="body2"
-                color="text.secondary"
-              >
-                Customize your application theme.
-              </Typography>
-            </Box>
-          </Stack>
-
-          <Divider sx={{ my: 3 }} />
-
-          <Stack
-            direction="row"
-            alignItems="center"
-            justifyContent="space-between"
-          >
-            <Box>
-              <Typography fontWeight={700}>
-                Dark Mode
-              </Typography>
-
-              <Typography
-                variant="body2"
-                color="text.secondary"
-              >
-                Currently using{" "}
-                {isDark ? "Dark" : "Light"} Mode
-              </Typography>
-            </Box>
-
-            <Switch
-              checked={isDark}
-              onChange={toggleTheme}
-              color="success"
-              inputProps={{
-                "aria-label": "Toggle dark mode",
-              }}
-            />
-          </Stack>
-
-          {/* Theme Selection */}
-          <Box
-            sx={{
-              display: "grid",
-              gridTemplateColumns: "1fr 1fr",
-              gap: 2,
-              mt: 3,
-              maxWidth: 500,
-            }}
-          >
-            {["light", "dark"].map((mode) => {
-              const selected =
-                theme.palette.mode === mode;
-
-              return (
-                <Button
-                  key={mode}
-                  variant="outlined"
-                  onClick={() => {
-                    if (!selected) toggleTheme();
-                  }}
-                  sx={{
-                    p: 2,
-                    borderRadius: 3,
-                    borderColor: selected
-                      ? "success.main"
-                      : "divider",
-                    borderWidth: selected ? 2 : 1,
-                    color: "text.primary",
-                    textTransform: "none",
-                    display: "flex",
-                    flexDirection: "column",
-                    gap: 1.5,
-                  }}
-                >
-                  <Box
-                    sx={{
-                      width: "100%",
-                      height: 90,
-                      borderRadius: 2,
-                      bgcolor:
-                        mode === "light"
-                          ? "#F1F5F9"
-                          : "#0F172A",
-                      border: "1px solid #94A3B8",
-                      overflow: "hidden",
-                      display: "flex",
-                    }}
-                  >
-                    <Box
-                      sx={{
-                        width: "25%",
-                        bgcolor: "#1E293B",
-                      }}
-                    />
-
-                    <Stack
-                      spacing={1}
-                      sx={{ flex: 1, p: 1.5 }}
-                    >
-                      <Box
-                        sx={{
-                          height: 10,
-                          bgcolor: "#16A34A",
-                          borderRadius: 1,
-                        }}
-                      />
-
-                      <Box
-                        sx={{
-                          flex: 1,
-                          bgcolor:
-                            mode === "light"
-                              ? "#FFFFFF"
-                              : "#334155",
-                          borderRadius: 1,
-                        }}
-                      />
-                    </Stack>
-                  </Box>
-
-                  <Stack
-                    direction="row"
-                    spacing={1}
-                    alignItems="center"
-                  >
-                    {mode === "light" ? (
-                      <LightModeIcon />
-                    ) : (
-                      <DarkModeIcon />
-                    )}
-
-                    <Typography fontWeight={600}>
-                      {mode === "light"
-                        ? "Light Mode"
-                        : "Dark Mode"}
+                      Dark Mode
                     </Typography>
 
-                    {selected && (
-                      <CheckCircleIcon
-                        color="success"
-                        fontSize="small"
+                    <Typography
+                      variant="caption"
+                      color="text.secondary"
+                    >
+                      Currently using{" "}
+                      {isDark ? "Dark" : "Light"} Mode
+                    </Typography>
+                  </Box>
+
+                  <Switch
+                    checked={isDark}
+                    onChange={() => toggleTheme()}
+                    color="success"
+                    inputProps={{
+                      "aria-label": "Toggle dark mode",
+                    }}
+                  />
+                </Stack>
+
+                {/* Theme Options */}
+                <Box
+                  sx={{
+                    display: "grid",
+                    gridTemplateColumns:
+                      "repeat(2, minmax(0, 1fr))",
+                    gap: 1.5,
+                    mt: 2,
+                  }}
+                >
+                  {["light", "dark"].map((mode) => {
+                    const selected =
+                      theme.palette.mode === mode;
+
+                    return (
+                      <ThemeCard
+                        key={mode}
+                        mode={mode}
+                        selected={selected}
+                        onSelect={() => {
+                          if (!selected) {
+                            toggleTheme();
+                          }
+                        }}
                       />
-                    )}
-                  </Stack>
-                </Button>
-              );
-            })}
+                    );
+                  })}
+                </Box>
+              </Paper>
+
+              {/* Session Management */}
+              <Paper sx={cardStyle}>
+                <SectionHeader
+                  icon={<LogoutIcon />}
+                  title="Session Management"
+                  subtitle="Manage your current login session."
+                  color="#DC2626"
+                />
+
+                <Divider sx={{ my: 2 }} />
+
+                <Box
+                  sx={{
+                    bgcolor: "rgba(220,38,38,0.06)",
+                    p: { xs: 1.5, sm: 2 },
+                    borderRadius: 2,
+                    border: "1px solid rgba(220,38,38,0.15)",
+                  }}
+                >
+                  <Typography
+                    fontWeight={700}
+                    variant="body2"
+                  >
+                    Logout from DairyFlow
+                  </Typography>
+
+                  <Typography
+                    variant="caption"
+                    color="text.secondary"
+                    display="block"
+                    sx={{ mt: 0.5 }}
+                  >
+                    Securely sign out of your current account.
+                  </Typography>
+
+                  <Button
+                    variant="outlined"
+                    color="error"
+                    startIcon={<LogoutIcon />}
+                    onClick={() => setLogoutOpen(true)}
+                    disabled={saving}
+                    fullWidth
+                    sx={{
+                      mt: 2,
+                      py: 1,
+                      borderRadius: 2,
+                      textTransform: "none",
+                    }}
+                  >
+                    Logout
+                  </Button>
+                </Box>
+              </Paper>
+            </Stack>
           </Box>
-        </Paper>
 
-        {/* Session Management */}
-        <Paper elevation={0} sx={cardStyle}>
-          <Stack
-            direction="row"
-            spacing={2}
-            alignItems="center"
-          >
-            <Box
-              sx={{
-                p: 1.5,
+          {/* Logout Confirmation Dialog */}
+          <Dialog
+            open={logoutOpen}
+            onClose={() => setLogoutOpen(false)}
+            fullWidth
+            maxWidth="xs"
+            PaperProps={{
+              sx: {
                 borderRadius: 3,
-                bgcolor: "rgba(220,38,38,0.12)",
-                color: "#DC2626",
-                display: "flex",
-              }}
-            >
-              <LogoutIcon fontSize="large" />
-            </Box>
-
-            <Box>
-              <Typography variant="h6" fontWeight={700}>
-                Session Management
-              </Typography>
-
-              <Typography
-                variant="body2"
-                color="text.secondary"
-              >
-                Manage your current login session.
-              </Typography>
-            </Box>
-          </Stack>
-
-          <Divider sx={{ my: 3 }} />
-
-          <Stack
-            direction={{ xs: "column", sm: "row" }}
-            justifyContent="space-between"
-            alignItems={{
-              xs: "flex-start",
-              sm: "center",
+                m: 2,
+              },
             }}
-            spacing={2}
           >
-            <Box>
-              <Typography fontWeight={700}>
-                Logout from DairyFlow
-              </Typography>
-
-              <Typography
-                variant="body2"
-                color="text.secondary"
+            <DialogTitle>
+              <Stack
+                direction="row"
+                alignItems="center"
+                spacing={1.5}
               >
-                Securely sign out of your current account.
+                <Box
+                  sx={{
+                    width: 40,
+                    height: 40,
+                    borderRadius: 2,
+                    color: "error.main",
+                    bgcolor: "rgba(220,38,38,0.12)",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                  }}
+                >
+                  <LogoutIcon />
+                </Box>
+
+                <Typography
+                  fontWeight={700}
+                  fontSize={17}
+                >
+                  Confirm Logout
+                </Typography>
+              </Stack>
+            </DialogTitle>
+
+            <DialogContent>
+              <Typography variant="body2">
+                Are you sure you want to logout from DairyFlow?
               </Typography>
-            </Box>
+            </DialogContent>
 
-            <Button
-              variant="outlined"
-              color="error"
-              startIcon={<LogoutIcon />}
-              onClick={() => setLogoutOpen(true)}
-              disabled={saving}
-            >
-              Logout
-            </Button>
-          </Stack>
-        </Paper>
+            <DialogActions sx={{ p: 2 }}>
+              <Button
+                onClick={() => setLogoutOpen(false)}
+                sx={{ textTransform: "none" }}
+              >
+                Cancel
+              </Button>
 
-        {/* Logout Confirmation */}
-        <Dialog
-          open={logoutOpen}
-          onClose={() => setLogoutOpen(false)}
-          fullWidth
-          maxWidth="xs"
-        >
-          <DialogTitle fontWeight={700}>
-            Confirm Logout
-          </DialogTitle>
+              <Button
+                variant="contained"
+                color="error"
+                onClick={handleLogout}
+                sx={{
+                  borderRadius: 2,
+                  textTransform: "none",
+                }}
+              >
+                Logout
+              </Button>
+            </DialogActions>
+          </Dialog>
 
-          <DialogContent>
-            <Typography>
-              Are you sure you want to logout
-              from DairyFlow?
-            </Typography>
-          </DialogContent>
-
-          <DialogActions sx={{ p: 2 }}>
-            <Button
-              onClick={() => setLogoutOpen(false)}
-            >
-              Cancel
-            </Button>
-
-            <Button
-              variant="contained"
-              color="error"
-              onClick={handleLogout}
-            >
-              Logout
-            </Button>
-          </DialogActions>
-        </Dialog>
-
-        <Typography
-          variant="caption"
-          color="text.secondary"
-          textAlign="center"
-          py={2}
-        >
-          DairyFlow – Village Milk Dairy Management System
-        </Typography>
-
-      </Stack>
+          {/* Footer */}
+          <Typography
+            variant="caption"
+            color="text.secondary"
+            textAlign="center"
+            py={1}
+          >
+            DairyFlow – Village Milk Dairy Management System
+          </Typography>
+        </Stack>
+      </Box>
     </FarmerLayout>
   );
 }

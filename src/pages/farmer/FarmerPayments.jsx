@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import {
   Box,
@@ -12,6 +12,10 @@ import {
   Alert,
   CircularProgress,
   LinearProgress,
+  Pagination,
+  Divider,
+  useMediaQuery,
+  useTheme,
 } from "@mui/material";
 
 import { DataGrid } from "@mui/x-data-grid";
@@ -23,6 +27,7 @@ import ScienceIcon from "@mui/icons-material/Science";
 import RefreshIcon from "@mui/icons-material/Refresh";
 import DownloadIcon from "@mui/icons-material/Download";
 import FilterAltOffIcon from "@mui/icons-material/FilterAltOff";
+import ReceiptLongIcon from "@mui/icons-material/ReceiptLong";
 
 import FarmerLayout from "../../components/farmer/FarmerLayout";
 import api from "../../services/api";
@@ -64,59 +69,84 @@ const getStatusLabel = (status) => {
   return status || "Unknown";
 };
 
-// Reusable Summary Card
-function SummaryCard({
-  title,
-  value,
-  icon,
-  color,
-  subtitle,
-}) {
+const getStatusColor = (status) => {
+  if (status === "PAID") return "success";
+  if (status === "TEST_SUCCESS") return "info";
+  if (status === "PENDING") return "warning";
+
+  return "default";
+};
+
+const paperStyle = {
+  border: "1px solid",
+  borderColor: "divider",
+  borderRadius: 3,
+  boxShadow: "none",
+  minWidth: 0,
+};
+
+// Compact Summary Card
+function SummaryCard({ title, value, icon, color, subtitle }) {
   return (
     <Paper
-      elevation={0}
       sx={{
-        p: 3,
-        borderRadius: 4,
-        border: "1px solid",
-        borderColor: "divider",
+        ...paperStyle,
+        p: { xs: 1.5, sm: 2.5 },
+        height: "100%",
+        boxSizing: "border-box",
         transition: "0.25s",
         "&:hover": {
-          transform: "translateY(-4px)",
-          boxShadow: 3,
+          boxShadow: 2,
         },
       }}
     >
       <Box
         sx={{
-          bgcolor: `${color}18`,
+          width: { xs: 34, sm: 42 },
+          height: { xs: 34, sm: 42 },
+          borderRadius: 2,
+          bgcolor: `${color}15`,
           color,
-          p: 1.5,
-          borderRadius: 3,
-          display: "inline-flex",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          mb: 1.5,
+          "& svg": {
+            fontSize: { xs: 19, sm: 23 },
+          },
         }}
       >
         {icon}
       </Box>
 
-      <Typography color="text.secondary" mt={2}>
+      <Typography
+        color="text.secondary"
+        sx={{
+          fontSize: { xs: 11.5, sm: 13 },
+          fontWeight: 500,
+        }}
+      >
         {title}
       </Typography>
 
       <Typography
-        variant="h4"
         fontWeight={800}
         color={color}
-        mt={1}
+        sx={{
+          fontSize: { xs: "1.15rem", sm: "1.65rem" },
+          mt: 0.5,
+          overflowWrap: "anywhere",
+        }}
       >
         {value}
       </Typography>
 
       <Typography
-        variant="caption"
         color="text.secondary"
-        display="block"
-        mt={1}
+        sx={{
+          fontSize: { xs: 10, sm: 12 },
+          mt: 0.5,
+        }}
       >
         {subtitle}
       </Typography>
@@ -124,7 +154,156 @@ function SummaryCard({
   );
 }
 
+// Mobile Payment Transaction Card
+function PaymentCard({ payment }) {
+  return (
+    <Paper
+      sx={{
+        ...paperStyle,
+        p: 2,
+      }}
+    >
+      <Stack
+        direction="row"
+        justifyContent="space-between"
+        alignItems="flex-start"
+        spacing={1}
+      >
+        <Stack direction="row" spacing={1.2} alignItems="center">
+          <Box
+            sx={{
+              width: 40,
+              height: 40,
+              bgcolor: "action.hover",
+              color: "success.main",
+              borderRadius: 2,
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              flexShrink: 0,
+            }}
+          >
+            <ReceiptLongIcon fontSize="small" />
+          </Box>
+
+          <Box>
+            <Typography fontWeight={700} variant="body2">
+              Payment #{payment.id}
+            </Typography>
+
+            <Typography variant="caption" color="text.secondary">
+              {formatDate(getPaymentDate(payment))}
+            </Typography>
+          </Box>
+        </Stack>
+
+        <Typography
+          fontWeight={800}
+          color={
+            payment.paymentStatus === "PAID"
+              ? "success.main"
+              : "info.main"
+          }
+          sx={{
+            fontSize: "1rem",
+            textAlign: "right",
+          }}
+        >
+          {formatCurrency(payment.totalAmount)}
+        </Typography>
+      </Stack>
+
+      <Divider sx={{ my: 1.5 }} />
+
+      <Box
+        sx={{
+          display: "grid",
+          gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
+          gap: 1.5,
+        }}
+      >
+        <Box>
+          <Typography variant="caption" color="text.secondary">
+            From Date
+          </Typography>
+
+          <Typography variant="body2" fontWeight={600}>
+            {formatDate(payment.fromDate)}
+          </Typography>
+        </Box>
+
+        <Box>
+          <Typography variant="caption" color="text.secondary">
+            To Date
+          </Typography>
+
+          <Typography variant="body2" fontWeight={600}>
+            {formatDate(payment.toDate)}
+          </Typography>
+        </Box>
+
+        <Box>
+          <Typography variant="caption" color="text.secondary">
+            Method
+          </Typography>
+
+          <Typography variant="body2" fontWeight={600}>
+            {getMethodLabel(payment.paymentMethod)}
+          </Typography>
+        </Box>
+
+        <Box>
+          <Typography
+            variant="caption"
+            display="block"
+            color="text.secondary"
+          >
+            Status
+          </Typography>
+
+          <Chip
+            size="small"
+            label={getStatusLabel(payment.paymentStatus)}
+            color={getStatusColor(payment.paymentStatus)}
+            sx={{ mt: 0.5 }}
+          />
+        </Box>
+      </Box>
+
+      <Box
+        sx={{
+          mt: 1.5,
+          p: 1,
+          bgcolor: "action.hover",
+          borderRadius: 1.5,
+        }}
+      >
+        <Typography variant="caption" color="text.secondary">
+          Transaction Reference
+        </Typography>
+
+        <Typography
+          variant="body2"
+          sx={{
+            fontFamily: "monospace",
+            fontSize: 11,
+            overflowWrap: "anywhere",
+          }}
+        >
+          {payment.transactionReference || "-"}
+        </Typography>
+      </Box>
+    </Paper>
+  );
+}
+
 export default function FarmerPayments() {
+  const theme = useTheme();
+
+  const isMobile = useMediaQuery(
+    theme.breakpoints.down("md")
+  );
+
   const [dashboard, setDashboard] = useState(null);
   const [payments, setPayments] = useState([]);
 
@@ -133,14 +312,19 @@ export default function FarmerPayments() {
 
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
-  const [paymentMethod, setPaymentMethod] =
-    useState("ALL");
-  const [paymentStatus, setPaymentStatus] =
-    useState("ALL");
-  const [searchText, setSearchText] = useState("");
 
-  // Load Dashboard and Payment History
-  const loadPayments = async () => {
+  const [paymentMethod, setPaymentMethod] = useState("ALL");
+  const [paymentStatus, setPaymentStatus] = useState("ALL");
+
+  const [searchText, setSearchText] = useState("");
+  const [showFilters, setShowFilters] = useState(false);
+
+  const [mobilePage, setMobilePage] = useState(1);
+
+  const mobilePageSize = 5;
+
+  // Load Payments
+  const loadPayments = useCallback(async () => {
     setLoading(true);
     setError("");
 
@@ -158,23 +342,36 @@ export default function FarmerPayments() {
           ? paymentResponse.data
           : []
       );
-    } catch {
+
+      setMobilePage(1);
+    } catch (err) {
+      console.error("Payment loading error:", err);
+
       setDashboard(null);
       setPayments([]);
       setError("Unable to load payment details.");
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
     loadPayments();
-  }, []);
+  }, [loadPayments]);
+
+  useEffect(() => {
+    setMobilePage(1);
+  }, [
+    fromDate,
+    toDate,
+    paymentMethod,
+    paymentStatus,
+    searchText,
+  ]);
 
   const invalidDateRange =
     fromDate && toDate && fromDate > toDate;
 
-  // Available payment methods from backend
   const availableMethods = [
     ...new Set(
       payments
@@ -183,7 +380,15 @@ export default function FarmerPayments() {
     ),
   ];
 
-  // Filter Payment History
+  const availableStatuses = [
+    ...new Set(
+      payments
+        .map((payment) => payment.paymentStatus)
+        .filter(Boolean)
+    ),
+  ];
+
+  // Apply Filters
   const filteredPayments = invalidDateRange
     ? []
     : payments.filter((payment) => {
@@ -218,7 +423,12 @@ export default function FarmerPayments() {
         );
       });
 
-  // Lifetime totals
+  const mobilePayments = filteredPayments.slice(
+    (mobilePage - 1) * mobilePageSize,
+    mobilePage * mobilePageSize
+  );
+
+  // Dashboard Totals
   const totalEarnings = Number(
     dashboard?.totalEarnings || 0
   );
@@ -235,7 +445,6 @@ export default function FarmerPayments() {
     dashboard?.testPaidAmount || 0
   );
 
-  // Filtered actual payments
   const filteredActualPaid = filteredPayments
     .filter(
       (payment) => payment.paymentStatus === "PAID"
@@ -246,7 +455,6 @@ export default function FarmerPayments() {
       0
     );
 
-  // Filtered test payments
   const filteredTestPaid = filteredPayments
     .filter(
       (payment) =>
@@ -270,16 +478,24 @@ export default function FarmerPayments() {
         )
       : 0;
 
-  // Reset Filters
   const resetFilters = () => {
     setFromDate("");
     setToDate("");
     setPaymentMethod("ALL");
     setPaymentStatus("ALL");
     setSearchText("");
+    setMobilePage(1);
   };
 
-  // Export Filtered Payment History
+  const activeFilters = [
+    fromDate,
+    toDate,
+    paymentMethod !== "ALL",
+    paymentStatus !== "ALL",
+    searchText.trim(),
+  ].filter(Boolean).length;
+
+  // CSV Export
   const exportCSV = () => {
     if (!filteredPayments.length) return;
 
@@ -316,20 +532,19 @@ export default function FarmerPayments() {
       payment.transactionReference,
       payment.paymentStatus === "PAID"
         ? "Recorded as paid"
-        : "No - Test Transaction",
+        : payment.paymentStatus === "TEST_SUCCESS"
+        ? "No - Test Transaction"
+        : "Not confirmed",
     ]);
 
     const csvContent = [
       headers.map(escapeCSV).join(","),
-      ...rows.map((row) =>
-        row.map(escapeCSV).join(",")
-      ),
+      ...rows.map((row) => row.map(escapeCSV).join(",")),
     ].join("\r\n");
 
-    const blob = new Blob(
-      ["\uFEFF", csvContent],
-      { type: "text/csv;charset=utf-8;" }
-    );
+    const blob = new Blob(["\uFEFF", csvContent], {
+      type: "text/csv;charset=utf-8;",
+    });
 
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
@@ -344,73 +559,68 @@ export default function FarmerPayments() {
     URL.revokeObjectURL(url);
   };
 
-  // DataGrid Columns
+  // Desktop Table Columns
   const columns = [
     {
       field: "id",
-      headerName: "Payment ID",
-      width: 110,
+      headerName: "ID",
+      width: 70,
     },
     {
       field: "fromDate",
       headerName: "From Date",
+      minWidth: 110,
       flex: 1,
-      minWidth: 120,
-      renderCell: (params) =>
-        formatDate(params.row.fromDate),
+      renderCell: ({ row }) => formatDate(row.fromDate),
     },
     {
       field: "toDate",
       headerName: "To Date",
+      minWidth: 110,
       flex: 1,
-      minWidth: 120,
-      renderCell: (params) =>
-        formatDate(params.row.toDate),
+      renderCell: ({ row }) => formatDate(row.toDate),
     },
     {
       field: "paymentDate",
       headerName: "Payment Date",
+      minWidth: 120,
       flex: 1,
-      minWidth: 140,
       sortable: false,
-      renderCell: (params) =>
-        formatDate(getPaymentDate(params.row)),
+      renderCell: ({ row }) =>
+        formatDate(getPaymentDate(row)),
     },
     {
       field: "totalAmount",
       headerName: "Amount",
-      type: "number",
+      minWidth: 120,
       flex: 1,
-      minWidth: 130,
-      renderCell: (params) => (
+      type: "number",
+      renderCell: ({ row }) => (
         <Typography
-          variant="body2"
           fontWeight={700}
+          variant="body2"
           color={
-            params.row.paymentStatus === "PAID"
+            row.paymentStatus === "PAID"
               ? "success.main"
               : "info.main"
           }
         >
-          {formatCurrency(params.row.totalAmount)}
+          {formatCurrency(row.totalAmount)}
         </Typography>
       ),
     },
     {
       field: "paymentMethod",
-      headerName: "Payment Method",
+      headerName: "Method",
+      minWidth: 140,
       flex: 1,
-      minWidth: 170,
-      renderCell: (params) => (
+      renderCell: ({ row }) => (
         <Chip
-          label={getMethodLabel(
-            params.row.paymentMethod
-          )}
+          label={getMethodLabel(row.paymentMethod)}
           size="small"
           variant="outlined"
           color={
-            params.row.paymentMethod ===
-            "RAZORPAY_TEST"
+            row.paymentMethod === "RAZORPAY_TEST"
               ? "info"
               : "primary"
           }
@@ -420,35 +630,25 @@ export default function FarmerPayments() {
     {
       field: "paymentStatus",
       headerName: "Status",
+      minWidth: 120,
       flex: 1,
-      minWidth: 140,
-      renderCell: (params) => (
+      renderCell: ({ row }) => (
         <Chip
-          label={getStatusLabel(
-            params.row.paymentStatus
-          )}
-          color={
-            params.row.paymentStatus === "PAID"
-              ? "success"
-              : params.row.paymentStatus ===
-                "TEST_SUCCESS"
-              ? "info"
-              : "default"
-          }
           size="small"
-          variant="outlined"
+          label={getStatusLabel(row.paymentStatus)}
+          color={getStatusColor(row.paymentStatus)}
         />
       ),
     },
     {
       field: "transactionReference",
-      headerName: "Transaction Reference",
-      flex: 1,
-      minWidth: 220,
-      renderCell: (params) => (
+      headerName: "Reference",
+      minWidth: 180,
+      flex: 1.5,
+      renderCell: ({ row }) => (
         <Typography
           variant="caption"
-          title={params.row.transactionReference || ""}
+          title={row.transactionReference || ""}
           sx={{
             fontFamily: "monospace",
             overflow: "hidden",
@@ -456,7 +656,7 @@ export default function FarmerPayments() {
             whiteSpace: "nowrap",
           }}
         >
-          {params.row.transactionReference || "-"}
+          {row.transactionReference || "-"}
         </Typography>
       ),
     },
@@ -464,485 +664,562 @@ export default function FarmerPayments() {
 
   return (
     <FarmerLayout>
-      <Stack spacing={3}>
-
-        {/* Page Header */}
-        <Stack
-          direction={{ xs: "column", sm: "row" }}
-          justifyContent="space-between"
-          alignItems={{
-            xs: "flex-start",
-            sm: "center",
-          }}
-          spacing={2}
-        >
-          <Box>
-            <Typography variant="h4" fontWeight={800}>
-              Payment History
-            </Typography>
-
-            <Typography color="text.secondary" mt={1}>
-              Track your earnings, payments and
-              outstanding balance.
-            </Typography>
-          </Box>
-
-          <Stack direction="row" spacing={1}>
-            <Button
-              variant="outlined"
-              startIcon={<RefreshIcon />}
-              onClick={loadPayments}
-              disabled={loading}
-            >
-              Refresh
-            </Button>
-
-            <Button
-              variant="contained"
-              color="success"
-              startIcon={<DownloadIcon />}
-              onClick={exportCSV}
-              disabled={
-                loading ||
-                !!error ||
-                !filteredPayments.length
-              }
-            >
-              Export CSV
-            </Button>
-          </Stack>
-        </Stack>
-
-        {loading ? (
-          <Box
-            sx={{
-              minHeight: "60vh",
-              display: "flex",
-              justifyContent: "center",
-              alignItems: "center",
-            }}
+      <Box
+        sx={{
+          width: "100%",
+          minWidth: 0,
+        }}
+      >
+        <Stack spacing={{ xs: 2, md: 3 }}>
+          {/* Page Header */}
+          <Stack
+            direction={{ xs: "column", sm: "row" }}
+            justifyContent="space-between"
+            alignItems={{ xs: "stretch", sm: "center" }}
+            spacing={1.5}
           >
-            <CircularProgress color="success" />
-          </Box>
-        ) : error ? (
-          <Alert
-            severity="error"
-            action={
-              <Button
-                color="inherit"
-                onClick={loadPayments}
-              >
-                Retry
-              </Button>
-            }
-          >
-            {error}
-          </Alert>
-        ) : (
-          <>
-
-            {/* Reconciliation Warning */}
-            {dashboard?.reconciliationRequired && (
-              <Alert severity="warning">
-                Your payment records require
-                reconciliation. Please contact the
-                dairy administrator.
-              </Alert>
-            )}
-
-            {/* Summary Cards */}
-            <Box
-              sx={{
-                display: "grid",
-                gridTemplateColumns: {
-                  xs: "1fr",
-                  sm: "repeat(2, 1fr)",
-                  xl: "repeat(4, 1fr)",
-                },
-                gap: 3,
-              }}
-            >
-              <SummaryCard
-                title="Total Earnings"
-                value={formatCurrency(totalEarnings)}
-                icon={<CurrencyRupeeIcon />}
-                color="#2563EB"
-                subtitle="Lifetime milk earnings"
-              />
-
-              <SummaryCard
-                title="Actual Payments"
-                value={formatCurrency(paidAmount)}
-                icon={<AccountBalanceWalletIcon />}
-                color="#16A34A"
-                subtitle="Lifetime recorded payments"
-              />
-
-              <SummaryCard
-                title="Pending Balance"
-                value={
-                  dashboard?.reconciliationRequired
-                    ? "Review required"
-                    : formatCurrency(pendingBalance)
-                }
-                icon={<PendingActionsIcon />}
-                color="#D97706"
-                subtitle="Outstanding actual balance"
-              />
-
-              <SummaryCard
-                title="Test Payments"
-                value={formatCurrency(testPaidAmount)}
-                icon={<ScienceIcon />}
-                color="#9333EA"
-                subtitle="Razorpay test transactions only"
-              />
-            </Box>
-
-            {/* Payment Progress */}
-            <Paper
-              elevation={0}
-              sx={{
-                p: 3,
-                borderRadius: 4,
-                border: "1px solid",
-                borderColor: "divider",
-              }}
-            >
+            <Box>
               <Typography
-                variant="h6"
-                fontWeight={700}
+                fontWeight={800}
+                sx={{
+                  fontSize: {
+                    xs: "1.45rem",
+                    sm: "1.9rem",
+                  },
+                }}
               >
-                Payment Overview
+                Payment History
               </Typography>
 
               <Typography
                 variant="body2"
                 color="text.secondary"
-                mt={1}
+                sx={{ mt: 0.5 }}
               >
-                Lifetime actual payment progress
+                Manage your earnings and payment records.
               </Typography>
+            </Box>
 
-              {!dashboard?.reconciliationRequired && (
-                <Box sx={{ mt: 3 }}>
-                  <Stack
-                    direction="row"
-                    justifyContent="space-between"
-                    mb={1}
-                  >
-                    <Typography fontWeight={600}>
-                      {formatCurrency(paidAmount)} paid
-                    </Typography>
+            <Stack direction="row" spacing={1}>
+              <Button
+                variant="outlined"
+                size="small"
+                startIcon={<RefreshIcon />}
+                onClick={loadPayments}
+                disabled={loading}
+                sx={{
+                  flex: { xs: 1, sm: "none" },
+                  textTransform: "none",
+                  borderRadius: 2,
+                  py: 1,
+                }}
+              >
+                Refresh
+              </Button>
 
-                    <Typography
-                      color="success.main"
-                      fontWeight={700}
-                    >
-                      {paidPercentage.toFixed(1)}%
-                    </Typography>
-                  </Stack>
+              <Button
+                variant="contained"
+                color="success"
+                size="small"
+                startIcon={<DownloadIcon />}
+                onClick={exportCSV}
+                disabled={
+                  loading ||
+                  !!error ||
+                  !filteredPayments.length
+                }
+                sx={{
+                  flex: { xs: 1, sm: "none" },
+                  textTransform: "none",
+                  borderRadius: 2,
+                  py: 1,
+                }}
+              >
+                Export CSV
+              </Button>
+            </Stack>
+          </Stack>
 
-                  <LinearProgress
-                    variant="determinate"
-                    value={paidPercentage}
-                    color="success"
-                    sx={{
-                      height: 12,
-                      borderRadius: 6,
-                    }}
-                  />
-
-                  <Stack
-                    direction="row"
-                    justifyContent="space-between"
-                    mt={2}
-                  >
-                    <Typography color="text.secondary">
-                      Total Earnings
-                    </Typography>
-
-                    <Typography fontWeight={700}>
-                      {formatCurrency(totalEarnings)}
-                    </Typography>
-                  </Stack>
-                </Box>
-              )}
-
-              {testPaidAmount > 0 && (
-                <Alert severity="info" sx={{ mt: 3 }}>
-                  Razorpay test payments are for
-                  demonstration purposes only.
-                  No real money has been transferred.
-                  These payments do not reduce your
-                  actual pending balance.
-                </Alert>
-              )}
-            </Paper>
-
-            {/* Payment Filters */}
-            <Paper
-              elevation={0}
+          {loading ? (
+            <Box
               sx={{
-                p: 3,
-                borderRadius: 4,
-                border: "1px solid",
-                borderColor: "divider",
+                minHeight: "50vh",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
               }}
             >
-              <Typography
-                variant="h6"
-                fontWeight={700}
-                mb={3}
-              >
-                Filter Payment Records
-              </Typography>
+              <CircularProgress color="success" />
+            </Box>
+          ) : error ? (
+            <Alert
+              severity="error"
+              action={
+                <Button color="inherit" onClick={loadPayments}>
+                  Retry
+                </Button>
+              }
+            >
+              {error}
+            </Alert>
+          ) : (
+            <>
+              {dashboard?.reconciliationRequired && (
+                <Alert severity="warning">
+                  Payment records require reconciliation.
+                  Please contact the dairy administrator.
+                </Alert>
+              )}
 
+              {/* Compact Summary Cards */}
               <Box
                 sx={{
                   display: "grid",
                   gridTemplateColumns: {
-                    xs: "1fr",
-                    sm: "repeat(2, 1fr)",
-                    lg: "repeat(4, 1fr)",
+                    xs: "repeat(2, minmax(0, 1fr))",
+                    lg: "repeat(4, minmax(0, 1fr))",
                   },
-                  gap: 2,
+                  gap: { xs: 1.2, md: 2 },
                 }}
               >
-                <TextField
-                  label="Payment From Date"
-                  type="date"
-                  value={fromDate}
-                  onChange={(e) =>
-                    setFromDate(e.target.value)
-                  }
-                  InputLabelProps={{ shrink: true }}
-                  fullWidth
+                <SummaryCard
+                  title="Total Earnings"
+                  value={formatCurrency(totalEarnings)}
+                  color="#2563EB"
+                  icon={<CurrencyRupeeIcon />}
+                  subtitle="Lifetime earnings"
                 />
 
-                <TextField
-                  label="Payment To Date"
-                  type="date"
-                  value={toDate}
-                  onChange={(e) =>
-                    setToDate(e.target.value)
-                  }
-                  InputLabelProps={{ shrink: true }}
-                  error={!!invalidDateRange}
-                  fullWidth
+                <SummaryCard
+                  title="Actual Payments"
+                  value={formatCurrency(paidAmount)}
+                  color="#16A34A"
+                  icon={<AccountBalanceWalletIcon />}
+                  subtitle="Amount recorded as paid"
                 />
 
-                <TextField
-                  select
-                  label="Payment Method"
-                  value={paymentMethod}
-                  onChange={(e) =>
-                    setPaymentMethod(e.target.value)
+                <SummaryCard
+                  title="Pending Balance"
+                  value={
+                    dashboard?.reconciliationRequired
+                      ? "Review required"
+                      : formatCurrency(pendingBalance)
                   }
-                  fullWidth
-                >
-                  <MenuItem value="ALL">
-                    All Methods
-                  </MenuItem>
+                  color="#D97706"
+                  icon={<PendingActionsIcon />}
+                  subtitle="Outstanding balance"
+                />
 
-                  {availableMethods.map((method) => (
-                    <MenuItem
-                      key={method}
-                      value={method}
-                    >
-                      {getMethodLabel(method)}
-                    </MenuItem>
-                  ))}
-                </TextField>
-
-                <TextField
-                  select
-                  label="Payment Status"
-                  value={paymentStatus}
-                  onChange={(e) =>
-                    setPaymentStatus(e.target.value)
-                  }
-                  fullWidth
-                >
-                  <MenuItem value="ALL">
-                    All Status
-                  </MenuItem>
-
-                  <MenuItem value="PAID">
-                    Actual Paid
-                  </MenuItem>
-
-                  <MenuItem value="TEST_SUCCESS">
-                    Test Success
-                  </MenuItem>
-                </TextField>
-
-                <TextField
-                  label="Search Transaction Reference"
-                  value={searchText}
-                  onChange={(e) =>
-                    setSearchText(e.target.value)
-                  }
-                  fullWidth
-                  sx={{
-                    gridColumn: {
-                      xs: "auto",
-                      sm: "span 2",
-                    },
-                  }}
+                <SummaryCard
+                  title="Test Payments"
+                  value={formatCurrency(testPaidAmount)}
+                  color="#9333EA"
+                  icon={<ScienceIcon />}
+                  subtitle="Razorpay test only"
                 />
               </Box>
 
-              {invalidDateRange && (
-                <Alert severity="warning" sx={{ mt: 2 }}>
-                  From Date cannot be after To Date.
-                </Alert>
-              )}
-
-              <Button
-                variant="outlined"
-                startIcon={<FilterAltOffIcon />}
-                onClick={resetFilters}
-                sx={{ mt: 2 }}
-              >
-                Reset Filters
-              </Button>
-            </Paper>
-
-            {/* Payment History Table */}
-            <Paper
-              elevation={0}
-              sx={{
-                p: 3,
-                borderRadius: 4,
-                border: "1px solid",
-                borderColor: "divider",
-              }}
-            >
-              <Stack
-                direction={{
-                  xs: "column",
-                  sm: "row",
+              {/* Payment Overview */}
+              <Paper
+                sx={{
+                  ...paperStyle,
+                  p: { xs: 2, md: 2.5 },
                 }}
-                justifyContent="space-between"
-                alignItems={{
-                  xs: "flex-start",
-                  sm: "center",
-                }}
-                spacing={2}
-                mb={3}
               >
-                <Box>
+                <Typography fontWeight={700} variant="subtitle1">
+                  Payment Overview
+                </Typography>
+
+                {!dashboard?.reconciliationRequired && (
+                  <Box sx={{ mt: 2 }}>
+                    <Stack
+                      direction="row"
+                      justifyContent="space-between"
+                      alignItems="center"
+                      spacing={1}
+                      mb={1}
+                    >
+                      <Typography variant="body2" fontWeight={600}>
+                        {formatCurrency(paidAmount)} paid
+                      </Typography>
+
+                      <Typography
+                        variant="body2"
+                        color="success.main"
+                        fontWeight={700}
+                      >
+                        {paidPercentage.toFixed(1)}%
+                      </Typography>
+                    </Stack>
+
+                    <LinearProgress
+                      value={paidPercentage}
+                      variant="determinate"
+                      color="success"
+                      sx={{
+                        height: 8,
+                        borderRadius: 5,
+                      }}
+                    />
+
+                    <Stack
+                      direction="row"
+                      justifyContent="space-between"
+                      sx={{ mt: 1.5 }}
+                    >
+                      <Typography
+                        variant="caption"
+                        color="text.secondary"
+                      >
+                        Total Earnings
+                      </Typography>
+
+                      <Typography variant="body2" fontWeight={700}>
+                        {formatCurrency(totalEarnings)}
+                      </Typography>
+                    </Stack>
+                  </Box>
+                )}
+
+                {testPaidAmount > 0 && (
+                  <Alert severity="info" sx={{ mt: 2 }}>
+                    Razorpay test transactions do not transfer
+                    real money or reduce the actual pending balance.
+                  </Alert>
+                )}
+              </Paper>
+
+              {/* Payment Filters */}
+              <Paper
+                sx={{
+                  ...paperStyle,
+                  p: { xs: 1.5, md: 2.5 },
+                }}
+              >
+                <Stack
+                  direction="row"
+                  justifyContent="space-between"
+                  alignItems="center"
+                  spacing={1}
+                >
+                  <Typography fontWeight={700}>
+                    Filter Payments
+                  </Typography>
+
+                  {isMobile && (
+                    <Button
+                      size="small"
+                      variant="outlined"
+                      onClick={() => setShowFilters(!showFilters)}
+                      sx={{ textTransform: "none" }}
+                    >
+                      {showFilters ? "Hide Filters" : "Show Filters"}
+                      {activeFilters > 0
+                        ? ` (${activeFilters})`
+                        : ""}
+                    </Button>
+                  )}
+                </Stack>
+
+                {(!isMobile || showFilters) && (
+                  <>
+                    <Box
+                      sx={{
+                        display: "grid",
+                        gridTemplateColumns: {
+                          xs: "repeat(2, minmax(0, 1fr))",
+                          lg: "repeat(4, minmax(0, 1fr))",
+                        },
+                        gap: 1.5,
+                        mt: 2,
+                      }}
+                    >
+                      <TextField
+                        size="small"
+                        label="From Date"
+                        type="date"
+                        fullWidth
+                        value={fromDate}
+                        onChange={(e) =>
+                          setFromDate(e.target.value)
+                        }
+                        InputLabelProps={{ shrink: true }}
+                      />
+
+                      <TextField
+                        size="small"
+                        label="To Date"
+                        type="date"
+                        fullWidth
+                        value={toDate}
+                        onChange={(e) =>
+                          setToDate(e.target.value)
+                        }
+                        InputLabelProps={{ shrink: true }}
+                        error={!!invalidDateRange}
+                      />
+
+                      <TextField
+                        select
+                        size="small"
+                        label="Method"
+                        value={paymentMethod}
+                        onChange={(e) =>
+                          setPaymentMethod(e.target.value)
+                        }
+                        fullWidth
+                      >
+                        <MenuItem value="ALL">
+                          All Methods
+                        </MenuItem>
+
+                        {availableMethods.map((method) => (
+                          <MenuItem key={method} value={method}>
+                            {getMethodLabel(method)}
+                          </MenuItem>
+                        ))}
+                      </TextField>
+
+                      <TextField
+                        select
+                        size="small"
+                        label="Status"
+                        value={paymentStatus}
+                        onChange={(e) =>
+                          setPaymentStatus(e.target.value)
+                        }
+                        fullWidth
+                      >
+                        <MenuItem value="ALL">
+                          All Status
+                        </MenuItem>
+
+                        {availableStatuses.map((status) => (
+                          <MenuItem key={status} value={status}>
+                            {getStatusLabel(status)}
+                          </MenuItem>
+                        ))}
+                      </TextField>
+
+                      <TextField
+                        size="small"
+                        label="Transaction Reference"
+                        value={searchText}
+                        onChange={(e) =>
+                          setSearchText(e.target.value)
+                        }
+                        fullWidth
+                        sx={{ gridColumn: "span 2" }}
+                      />
+                    </Box>
+
+                    {invalidDateRange && (
+                      <Alert severity="warning" sx={{ mt: 2 }}>
+                        From Date cannot be after To Date.
+                      </Alert>
+                    )}
+
+                    <Button
+                      size="small"
+                      variant="outlined"
+                      startIcon={<FilterAltOffIcon />}
+                      onClick={resetFilters}
+                      sx={{
+                        mt: 2,
+                        textTransform: "none",
+                      }}
+                    >
+                      Reset Filters
+                    </Button>
+                  </>
+                )}
+              </Paper>
+
+              {/* Payment Transactions */}
+              <Paper
+                sx={{
+                  ...paperStyle,
+                  p: { xs: 1.5, md: 2.5 },
+                }}
+              >
+                <Stack
+                  direction="row"
+                  justifyContent="space-between"
+                  alignItems="center"
+                  spacing={1}
+                  mb={2}
+                >
                   <Typography
-                    variant="h6"
                     fontWeight={700}
+                    sx={{
+                      fontSize: {
+                        xs: "0.95rem",
+                        md: "1.1rem",
+                      },
+                    }}
                   >
                     Payment Transactions
                   </Typography>
 
-                  <Typography
-                    variant="body2"
-                    color="text.secondary"
-                  >
-                    Actual and verified test payments
-                  </Typography>
-                </Box>
+                  <Chip
+                    label={`${filteredPayments.length} Records`}
+                    size="small"
+                    color="success"
+                    variant="outlined"
+                  />
+                </Stack>
 
-                <Chip
-                  label={`${filteredPayments.length} Records`}
-                  color="success"
-                  variant="outlined"
-                />
-              </Stack>
-
-              <Box
-                sx={{
-                  display: "grid",
-                  gridTemplateColumns: {
-                    xs: "1fr",
-                    sm: "repeat(2, 1fr)",
-                  },
-                  gap: 2,
-                  mb: 3,
-                }}
-              >
+                {/* Filtered Payment Totals */}
                 <Box
                   sx={{
-                    p: 2,
-                    borderRadius: 3,
-                    bgcolor: "action.hover",
+                    display: "grid",
+                    gridTemplateColumns:
+                      "repeat(2, minmax(0, 1fr))",
+                    gap: 1.5,
+                    mb: 2,
                   }}
                 >
-                  <Typography
-                    variant="body2"
-                    color="text.secondary"
+                  <Box
+                    sx={{
+                      p: 1.5,
+                      borderRadius: 2,
+                      bgcolor: "action.hover",
+                    }}
                   >
-                    Filtered Actual Payments
-                  </Typography>
+                    <Typography
+                      variant="caption"
+                      color="text.secondary"
+                    >
+                      Actual Payments
+                    </Typography>
 
-                  <Typography
-                    variant="h6"
-                    color="success.main"
-                    fontWeight={800}
+                    <Typography
+                      fontWeight={800}
+                      color="success.main"
+                      sx={{
+                        fontSize: { xs: 16, md: 20 },
+                        overflowWrap: "anywhere",
+                      }}
+                    >
+                      {formatCurrency(filteredActualPaid)}
+                    </Typography>
+                  </Box>
+
+                  <Box
+                    sx={{
+                      p: 1.5,
+                      borderRadius: 2,
+                      bgcolor: "action.hover",
+                    }}
                   >
-                    {formatCurrency(filteredActualPaid)}
-                  </Typography>
+                    <Typography
+                      variant="caption"
+                      color="text.secondary"
+                    >
+                      Test Payments
+                    </Typography>
+
+                    <Typography
+                      fontWeight={800}
+                      color="info.main"
+                      sx={{
+                        fontSize: { xs: 16, md: 20 },
+                        overflowWrap: "anywhere",
+                      }}
+                    >
+                      {formatCurrency(filteredTestPaid)}
+                    </Typography>
+                  </Box>
                 </Box>
 
-                <Box
-                  sx={{
-                    p: 2,
-                    borderRadius: 3,
-                    bgcolor: "action.hover",
-                  }}
-                >
-                  <Typography
-                    variant="body2"
-                    color="text.secondary"
+                {/* Empty State */}
+                {!filteredPayments.length ? (
+                  <Box
+                    sx={{
+                      textAlign: "center",
+                      py: 5,
+                      color: "text.secondary",
+                    }}
                   >
-                    Filtered Test Payments
-                  </Typography>
+                    <ReceiptLongIcon
+                      sx={{
+                        fontSize: 45,
+                        opacity: 0.5,
+                        mb: 1,
+                      }}
+                    />
 
-                  <Typography
-                    variant="h6"
-                    color="info.main"
-                    fontWeight={800}
-                  >
-                    {formatCurrency(filteredTestPaid)}
-                  </Typography>
-                </Box>
-              </Box>
+                    <Typography fontWeight={600}>
+                      No payment records found
+                    </Typography>
 
-              <Box sx={{ width: "100%", height: 520 }}>
-                <DataGrid
-                  rows={filteredPayments}
-                  columns={columns}
-                  pageSizeOptions={[5, 10, 20, 50]}
-                  initialState={{
-                    pagination: {
-                      paginationModel: {
-                        pageSize: 10,
-                      },
-                    },
-                  }}
-                  disableRowSelectionOnClick
-                  rowHeight={58}
-                  sx={{
-                    border: "none",
-                    "& .MuiDataGrid-columnHeaderTitle": {
-                      fontWeight: 700,
-                    },
-                    "& .MuiDataGrid-cell": {
-                      display: "flex",
-                      alignItems: "center",
-                    },
-                  }}
-                />
-              </Box>
-            </Paper>
-          </>
-        )}
-      </Stack>
+                    <Typography variant="body2" mt={0.5}>
+                      Try changing or resetting the filters.
+                    </Typography>
+                  </Box>
+                ) : isMobile ? (
+                  <>
+                    {/* Mobile Transaction Cards */}
+                    <Stack spacing={1.5}>
+                      {mobilePayments.map((payment) => (
+                        <PaymentCard
+                          key={payment.id}
+                          payment={payment}
+                        />
+                      ))}
+                    </Stack>
+
+                    {filteredPayments.length > mobilePageSize && (
+                      <Pagination
+                        count={Math.ceil(
+                          filteredPayments.length / mobilePageSize
+                        )}
+                        page={mobilePage}
+                        onChange={(_, page) => setMobilePage(page)}
+                        size="small"
+                        color="primary"
+                        sx={{
+                          display: "flex",
+                          justifyContent: "center",
+                          mt: 2,
+                        }}
+                      />
+                    )}
+                  </>
+                ) : (
+                  /* Desktop DataGrid */
+                  <Box sx={{ width: "100%", height: 480 }}>
+                    <DataGrid
+                      rows={filteredPayments}
+                      columns={columns}
+                      pageSizeOptions={[5, 10, 20, 50]}
+                      initialState={{
+                        pagination: {
+                          paginationModel: {
+                            pageSize: 10,
+                          },
+                        },
+                      }}
+                      disableRowSelectionOnClick
+                      rowHeight={52}
+                      sx={{
+                        border: "none",
+                        "& .MuiDataGrid-columnHeaderTitle": {
+                          fontWeight: 700,
+                        },
+                        "& .MuiDataGrid-cell": {
+                          display: "flex",
+                          alignItems: "center",
+                        },
+                      }}
+                    />
+                  </Box>
+                )}
+              </Paper>
+            </>
+          )}
+        </Stack>
+      </Box>
     </FarmerLayout>
   );
 }

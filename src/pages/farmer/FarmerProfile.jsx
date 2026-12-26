@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import {
   Box,
@@ -21,36 +21,103 @@ import AgricultureIcon from "@mui/icons-material/Agriculture";
 import VerifiedUserIcon from "@mui/icons-material/VerifiedUser";
 import RefreshIcon from "@mui/icons-material/Refresh";
 import LockIcon from "@mui/icons-material/Lock";
+import ManageAccountsIcon from "@mui/icons-material/ManageAccounts";
 
 import { useNavigate } from "react-router-dom";
 
 import FarmerLayout from "../../components/farmer/FarmerLayout";
 import api from "../../services/api";
 
+const paperStyle = {
+  border: "1px solid",
+  borderColor: "divider",
+  borderRadius: 3,
+  boxShadow: "none",
+  minWidth: 0,
+};
+
+// Reusable Profile Field
 function ProfileField({ icon, label, value }) {
   return (
     <Stack
       direction="row"
-      spacing={2}
+      spacing={1.5}
       alignItems="center"
       sx={{
-        p: 2.5,
-        border: "1px solid",
-        borderColor: "divider",
-        borderRadius: 3,
+        p: { xs: 1.3, sm: 1.8 },
+        minWidth: 0,
+        borderRadius: 2,
+        bgcolor: "action.hover",
         transition: "0.2s",
         "&:hover": {
-          bgcolor: "action.hover",
+          bgcolor: "action.selected",
         },
       }}
     >
       <Box
         sx={{
-          p: 1.5,
-          borderRadius: 3,
+          width: { xs: 36, sm: 42 },
+          height: { xs: 36, sm: 42 },
+          flexShrink: 0,
+          borderRadius: 2,
           bgcolor: "rgba(22,163,74,0.12)",
           color: "#16A34A",
           display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          "& svg": {
+            fontSize: { xs: 19, sm: 22 },
+          },
+        }}
+      >
+        {icon}
+      </Box>
+
+      <Box sx={{ minWidth: 0, flex: 1 }}>
+        <Typography
+          color="text.secondary"
+          sx={{
+            fontSize: { xs: 11, sm: 12 },
+          }}
+        >
+          {label}
+        </Typography>
+
+        <Typography
+          fontWeight={700}
+          sx={{
+            fontSize: { xs: 13, sm: 15 },
+            overflowWrap: "anywhere",
+            mt: 0.3,
+          }}
+        >
+          {value ?? "-"}
+        </Typography>
+      </Box>
+    </Stack>
+  );
+}
+
+// Reusable Section Header
+function SectionHeader({ icon, title, subtitle }) {
+  return (
+    <Stack
+      direction="row"
+      spacing={1.5}
+      alignItems="center"
+      mb={2}
+    >
+      <Box
+        sx={{
+          width: 40,
+          height: 40,
+          borderRadius: 2,
+          bgcolor: "rgba(22,163,74,0.12)",
+          color: "#16A34A",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          flexShrink: 0,
         }}
       >
         {icon}
@@ -58,17 +125,19 @@ function ProfileField({ icon, label, value }) {
 
       <Box sx={{ minWidth: 0 }}>
         <Typography
-          variant="body2"
-          color="text.secondary"
+          fontWeight={700}
+          sx={{
+            fontSize: { xs: 15, sm: 17 },
+          }}
         >
-          {label}
+          {title}
         </Typography>
 
         <Typography
-          fontWeight={700}
-          sx={{ overflowWrap: "anywhere" }}
+          variant="caption"
+          color="text.secondary"
         >
-          {value || "-"}
+          {subtitle}
         </Typography>
       </Box>
     </Stack>
@@ -83,7 +152,7 @@ export default function FarmerProfile() {
   const [error, setError] = useState("");
 
   // Load Farmer Profile
-  const loadProfile = async () => {
+  const loadProfile = useCallback(async () => {
     setLoading(true);
     setError("");
 
@@ -93,20 +162,23 @@ export default function FarmerProfile() {
       );
 
       setProfile(response.data);
-    } catch {
+    } catch (err) {
+      console.error("Farmer profile error:", err);
+
       setProfile(null);
       setError("Unable to load farmer profile.");
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
     loadProfile();
-  }, []);
+  }, [loadProfile]);
 
-  const initials = profile?.farmerName
-    ?.trim()
+  // Generate Profile Initials
+  const initials = String(profile?.farmerName || "")
+    .trim()
     .split(/\s+/)
     .slice(0, 2)
     .map((name) => name.charAt(0))
@@ -115,118 +187,111 @@ export default function FarmerProfile() {
 
   return (
     <FarmerLayout>
-      <Stack spacing={3}>
-
-        {/* Page Header */}
-        <Stack
-          direction={{ xs: "column", sm: "row" }}
-          justifyContent="space-between"
-          alignItems={{
-            xs: "flex-start",
-            sm: "center",
-          }}
-          spacing={2}
-        >
-          <Box>
-            <Typography variant="h4" fontWeight={800}>
-              My Profile
-            </Typography>
-
-            <Typography color="text.secondary" mt={1}>
-              View your personal and dairy account
-              information.
-            </Typography>
-          </Box>
-
-          <Button
-            variant="outlined"
-            startIcon={<RefreshIcon />}
-            onClick={loadProfile}
-            disabled={loading}
+      <Box
+        sx={{
+          width: "100%",
+          minWidth: 0,
+        }}
+      >
+        <Stack spacing={{ xs: 2, md: 3 }}>
+          {/* Page Header */}
+          <Stack
+            direction="row"
+            justifyContent="space-between"
+            alignItems="center"
+            spacing={1}
           >
-            Refresh
-          </Button>
-        </Stack>
-
-        {loading ? (
-          <Box
-            sx={{
-              minHeight: "60vh",
-              display: "flex",
-              justifyContent: "center",
-              alignItems: "center",
-            }}
-          >
-            <CircularProgress color="success" />
-          </Box>
-        ) : error ? (
-          <Alert
-            severity="error"
-            action={
-              <Button
-                color="inherit"
-                onClick={loadProfile}
+            <Box sx={{ minWidth: 0 }}>
+              <Typography
+                fontWeight={800}
+                sx={{
+                  fontSize: {
+                    xs: "1.45rem",
+                    sm: "1.9rem",
+                  },
+                }}
               >
-                Retry
-              </Button>
-            }
-          >
-            {error}
-          </Alert>
-        ) : profile ? (
-          <>
+                My Profile
+              </Typography>
 
-            {/* Profile Banner */}
-            <Paper
-              elevation={0}
+              <Typography
+                color="text.secondary"
+                sx={{
+                  fontSize: { xs: 11, sm: 14 },
+                  mt: 0.5,
+                }}
+              >
+                Manage your farmer account.
+              </Typography>
+            </Box>
+
+            <Button
+              variant="outlined"
+              size="small"
+              startIcon={<RefreshIcon />}
+              onClick={loadProfile}
+              disabled={loading}
               sx={{
-                borderRadius: 4,
-                overflow: "hidden",
-                border: "1px solid",
-                borderColor: "divider",
+                textTransform: "none",
+                borderRadius: 2,
+                py: 1,
+                flexShrink: 0,
               }}
             >
-              <Box
+              Refresh
+            </Button>
+          </Stack>
+
+          {loading ? (
+            <Box
+              sx={{
+                minHeight: "50vh",
+                display: "flex",
+                justifyContent: "center",
+                alignItems: "center",
+              }}
+            >
+              <CircularProgress color="success" />
+            </Box>
+          ) : error ? (
+            <Alert
+              severity="error"
+              action={
+                <Button
+                  color="inherit"
+                  onClick={loadProfile}
+                >
+                  Retry
+                </Button>
+              }
+            >
+              {error}
+            </Alert>
+          ) : profile ? (
+            <>
+              {/* Compact Profile Banner */}
+              <Paper
                 sx={{
-                  height: 180,
+                  borderRadius: 3,
+                  overflow: "hidden",
+                  boxShadow: "none",
+                  position: "relative",
                   background:
-                    "linear-gradient(135deg, #14532D, #16A34A)",
-                  display: "flex",
-                  justifyContent: "flex-end",
-                  alignItems: "center",
-                  px: 4,
+                    "linear-gradient(135deg, #14532D 0%, #16A34A 100%)",
+                  color: "#FFFFFF",
+                  p: { xs: 2, sm: 3, md: 4 },
                 }}
               >
                 <AgricultureIcon
                   sx={{
-                    fontSize: 150,
-                    color: "rgba(255,255,255,0.18)",
+                    position: "absolute",
+                    right: -15,
+                    bottom: -25,
+                    fontSize: { xs: 125, md: 220 },
+                    color: "rgba(255,255,255,0.10)",
+                    pointerEvents: "none",
                   }}
                 />
-              </Box>
-
-              <Box
-                sx={{
-                  px: { xs: 3, md: 4 },
-                  pb: 4,
-                }}
-              >
-                <Avatar
-                  sx={{
-                    width: 110,
-                    height: 110,
-                    mt: "-55px",
-                    bgcolor: "#16A34A",
-                    color: "#FFFFFF",
-                    border: "5px solid",
-                    borderColor: "background.paper",
-                    fontSize: 38,
-                    fontWeight: 800,
-                    boxShadow: 3,
-                  }}
-                >
-                  {initials || "F"}
-                </Avatar>
 
                 <Stack
                   direction={{
@@ -239,207 +304,315 @@ export default function FarmerProfile() {
                     sm: "center",
                   }}
                   spacing={2}
-                  mt={2}
+                  sx={{
+                    position: "relative",
+                    zIndex: 1,
+                  }}
                 >
-                  <Box>
-                    <Typography
-                      variant="h4"
-                      fontWeight={800}
+                  <Stack
+                    direction="row"
+                    alignItems="center"
+                    spacing={{ xs: 1.5, sm: 2.5 }}
+                    sx={{
+                      minWidth: 0,
+                      maxWidth: "100%",
+                    }}
+                  >
+                    <Avatar
+                      sx={{
+                        width: { xs: 65, sm: 85 },
+                        height: { xs: 65, sm: 85 },
+                        fontSize: { xs: 25, sm: 34 },
+                        fontWeight: 800,
+                        bgcolor: "rgba(255,255,255,0.20)",
+                        color: "#FFFFFF",
+                        border: "2px solid rgba(255,255,255,0.5)",
+                        flexShrink: 0,
+                      }}
                     >
-                      {profile.farmerName}
-                    </Typography>
+                      {initials || "F"}
+                    </Avatar>
 
-                    <Typography
-                      color="text.secondary"
-                      mt={0.5}
-                    >
-                      Farmer • DairyFlow
-                    </Typography>
+                    <Box sx={{ minWidth: 0 }}>
+                      <Typography
+                        fontWeight={800}
+                        sx={{
+                          fontSize: {
+                            xs: "1.25rem",
+                            sm: "1.8rem",
+                          },
+                          overflowWrap: "anywhere",
+                          lineHeight: 1.3,
+                        }}
+                      >
+                        {profile.farmerName || "Farmer"}
+                      </Typography>
 
-                    <Chip
-                      icon={<BadgeIcon />}
-                      label={`Farmer Code: ${
-                        profile.farmerCode || "-"
-                      }`}
-                      color="success"
-                      variant="outlined"
-                      sx={{ mt: 2 }}
-                    />
-                  </Box>
+                      <Typography
+                        sx={{
+                          opacity: 0.85,
+                          fontSize: {
+                            xs: 12,
+                            sm: 14,
+                          },
+                          mt: 0.5,
+                        }}
+                      >
+                        Farmer • DairyFlow
+                      </Typography>
+
+                      <Chip
+                        size="small"
+                        icon={<BadgeIcon />}
+                        label={`Code: ${profile.farmerCode || "-"}`}
+                        sx={{
+                          mt: 1,
+                          bgcolor: "rgba(255,255,255,0.15)",
+                          color: "#FFFFFF",
+                          borderRadius: 1.5,
+                          maxWidth: "100%",
+                          "& .MuiChip-icon": {
+                            color: "#FFFFFF",
+                          },
+                        }}
+                      />
+                    </Box>
+                  </Stack>
 
                   <Chip
+                    size="small"
                     icon={<VerifiedUserIcon />}
                     label={
                       profile.active
                         ? "Active Farmer"
                         : "Inactive Farmer"
                     }
-                    color={
-                      profile.active
-                        ? "success"
-                        : "error"
-                    }
-                    sx={{ fontWeight: 700 }}
+                    sx={{
+                      bgcolor: profile.active
+                        ? "#DCFCE7"
+                        : "#FEE2E2",
+                      color: profile.active
+                        ? "#166534"
+                        : "#991B1B",
+                      fontWeight: 700,
+                      "& .MuiChip-icon": {
+                        color: "inherit",
+                      },
+                    }}
                   />
                 </Stack>
-              </Box>
-            </Paper>
+              </Paper>
 
-            {/* Personal Information */}
-            <Paper
-              elevation={0}
-              sx={{
-                p: 3,
-                borderRadius: 4,
-                border: "1px solid",
-                borderColor: "divider",
-              }}
-            >
-              <Typography
-                variant="h6"
-                fontWeight={700}
-              >
-                Personal Information
-              </Typography>
-
-              <Typography
-                variant="body2"
-                color="text.secondary"
-                mt={0.5}
-              >
-                Your registered farmer details
-              </Typography>
-
-              <Divider sx={{ my: 3 }} />
-
+              {/* Information Sections */}
               <Box
                 sx={{
                   display: "grid",
                   gridTemplateColumns: {
                     xs: "1fr",
-                    md: "repeat(2, 1fr)",
+                    lg: "repeat(2, minmax(0, 1fr))",
                   },
-                  gap: 2,
+                  gap: { xs: 2, md: 3 },
                 }}
               >
-                <ProfileField
-                  icon={<PersonIcon />}
-                  label="Full Name"
-                  value={profile.farmerName}
-                />
+                {/* Personal Information */}
+                <Paper
+                  sx={{
+                    ...paperStyle,
+                    p: { xs: 1.5, sm: 2.5 },
+                  }}
+                >
+                  <SectionHeader
+                    icon={<PersonIcon />}
+                    title="Personal Information"
+                    subtitle="Your registered farmer details"
+                  />
 
-                <ProfileField
-                  icon={<BadgeIcon />}
-                  label="Farmer Code"
-                  value={profile.farmerCode}
-                />
+                  <Divider sx={{ mb: 2 }} />
 
-                <ProfileField
-                  icon={<PhoneIcon />}
-                  label="Registered Mobile Number"
-                  value={profile.mobileNumber}
-                />
+                  <Stack spacing={1.5}>
+                    <ProfileField
+                      icon={<PersonIcon />}
+                      label="Full Name"
+                      value={profile.farmerName || "-"}
+                    />
 
-                <ProfileField
-                  icon={<LocationOnIcon />}
-                  label="Village"
-                  value={profile.village}
-                />
+                    <ProfileField
+                      icon={<BadgeIcon />}
+                      label="Farmer Code"
+                      value={profile.farmerCode || "-"}
+                    />
+
+                    <ProfileField
+                      icon={<PhoneIcon />}
+                      label="Registered Mobile Number"
+                      value={profile.mobileNumber || "-"}
+                    />
+
+                    <ProfileField
+                      icon={<LocationOnIcon />}
+                      label="Village"
+                      value={profile.village || "-"}
+                    />
+                  </Stack>
+                </Paper>
+
+                {/* Account Information */}
+                <Paper
+                  sx={{
+                    ...paperStyle,
+                    p: { xs: 1.5, sm: 2.5 },
+                  }}
+                >
+                  <SectionHeader
+                    icon={<ManageAccountsIcon />}
+                    title="Account Information"
+                    subtitle="Your DairyFlow login details"
+                  />
+
+                  <Divider sx={{ mb: 2 }} />
+
+                  <Stack spacing={1.5}>
+                    <ProfileField
+                      icon={<PersonIcon />}
+                      label="Login Username"
+                      value={profile.username || "-"}
+                    />
+
+                    <ProfileField
+                      icon={<VerifiedUserIcon />}
+                      label="Account Role"
+                      value="FARMER"
+                    />
+
+                    <ProfileField
+                      icon={<BadgeIcon />}
+                      label="Farmer ID"
+                      value={String(profile.id ?? "-")}
+                    />
+
+                    <ProfileField
+                      icon={<VerifiedUserIcon />}
+                      label="Farmer Status"
+                      value={
+                        profile.active
+                          ? "Active"
+                          : "Inactive"
+                      }
+                    />
+                  </Stack>
+                </Paper>
               </Box>
-            </Paper>
 
-            {/* Account Information */}
-            <Paper
-              elevation={0}
-              sx={{
-                p: 3,
-                borderRadius: 4,
-                border: "1px solid",
-                borderColor: "divider",
-              }}
-            >
-              <Typography
-                variant="h6"
-                fontWeight={700}
-              >
-                Account Information
-              </Typography>
-
-              <Typography
-                variant="body2"
-                color="text.secondary"
-                mt={0.5}
-              >
-                Your DairyFlow login account details
-              </Typography>
-
-              <Divider sx={{ my: 3 }} />
-
-              <Box
+              {/* Account Security */}
+              <Paper
                 sx={{
-                  display: "grid",
-                  gridTemplateColumns: {
-                    xs: "1fr",
-                    md: "repeat(2, 1fr)",
-                  },
-                  gap: 2,
+                  ...paperStyle,
+                  p: { xs: 1.5, md: 2.5 },
                 }}
               >
-                <ProfileField
-                  icon={<PersonIcon />}
-                  label="Login Username"
-                  value={profile.username}
-                />
+                <Stack
+                  direction={{
+                    xs: "column",
+                    sm: "row",
+                  }}
+                  alignItems={{
+                    xs: "stretch",
+                    sm: "center",
+                  }}
+                  justifyContent="space-between"
+                  spacing={2}
+                >
+                  <Stack
+                    direction="row"
+                    spacing={1.5}
+                    alignItems="center"
+                  >
+                    <Box
+                      sx={{
+                        width: 44,
+                        height: 44,
+                        borderRadius: 2,
+                        bgcolor: "rgba(22,163,74,0.12)",
+                        color: "#16A34A",
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        flexShrink: 0,
+                      }}
+                    >
+                      <LockIcon />
+                    </Box>
 
-                <ProfileField
-                  icon={<VerifiedUserIcon />}
-                  label="Account Role"
-                  value="FARMER"
-                />
+                    <Box sx={{ minWidth: 0 }}>
+                      <Typography
+                        fontWeight={700}
+                        sx={{
+                          fontSize: {
+                            xs: 14,
+                            sm: 16,
+                          },
+                        }}
+                      >
+                        Account Security
+                      </Typography>
 
-                <ProfileField
-                  icon={<BadgeIcon />}
-                  label="Farmer ID"
-                  value={String(profile.id ?? "-")}
-                />
+                      <Typography
+                        variant="caption"
+                        color="text.secondary"
+                      >
+                        Update your account password.
+                      </Typography>
+                    </Box>
+                  </Stack>
 
-                <ProfileField
-                  icon={<VerifiedUserIcon />}
-                  label="Farmer Status"
-                  value={
-                    profile.active
-                      ? "Active"
-                      : "Inactive"
-                  }
-                />
-              </Box>
+                  <Button
+                    variant="contained"
+                    color="success"
+                    startIcon={<LockIcon />}
+                    onClick={() =>
+                      navigate("/farmer/settings")
+                    }
+                    sx={{
+                      borderRadius: 2,
+                      textTransform: "none",
+                      px: 3,
+                      py: 1,
+                      width: {
+                        xs: "100%",
+                        sm: "auto",
+                      },
+                    }}
+                  >
+                    Change Password
+                  </Button>
+                </Stack>
+              </Paper>
 
-              <Button
-                variant="contained"
-                color="success"
-                startIcon={<LockIcon />}
-                onClick={() =>
-                  navigate("/farmer/settings")
-                }
-                sx={{ mt: 3 }}
+              {/* Information Notice */}
+              <Alert
+                severity="info"
+                sx={{
+                  borderRadius: 2,
+                  "& .MuiAlert-message": {
+                    fontSize: {
+                      xs: 12,
+                      sm: 14,
+                    },
+                  },
+                }}
               >
-                Change Password
-              </Button>
-            </Paper>
-
-            {/* Information Notice */}
-            <Alert severity="info">
-              To update your name, mobile number,
-              village or other registered details,
-              please contact the dairy administrator.
+                To update your name, mobile number, village
+                or other registered details, please contact
+                the dairy administrator.
+              </Alert>
+            </>
+          ) : (
+            <Alert severity="warning">
+              No profile information found.
             </Alert>
-          </>
-        ) : (
-          <Alert severity="warning">
-            No profile information found.
-          </Alert>
-        )}
-      </Stack>
+          )}
+        </Stack>
+      </Box>
     </FarmerLayout>
   );
 }

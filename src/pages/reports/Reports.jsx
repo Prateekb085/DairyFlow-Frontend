@@ -1,4 +1,6 @@
-import { useEffect, useState } from "react";
+
+import { useEffect, useState, useRef } from "react";
+
 import {
   Box,
   Card,
@@ -6,1158 +8,1415 @@ import {
   Typography,
   TextField,
   Button,
-  Grid,
   Alert,
   CircularProgress,
   Tabs,
   Tab,
   MenuItem,
+  Stack,
+  Chip,
+  Pagination,
+  Divider,
+  useMediaQuery,
+  useTheme,
 } from "@mui/material";
 
 import { DataGrid } from "@mui/x-data-grid";
+
 import SearchIcon from "@mui/icons-material/Search";
 import LocalDrinkIcon from "@mui/icons-material/LocalDrink";
 import CurrencyRupeeIcon from "@mui/icons-material/CurrencyRupee";
 import AgricultureIcon from "@mui/icons-material/Agriculture";
+import ReceiptLongIcon from "@mui/icons-material/ReceiptLong";
 
 import api from "../../services/api";
 import DashboardLayout from "../../components/layout/DashboardLayout";
 
+// Utility Functions
 
-export default function Reports() {
-  const [date, setDate] = useState("");
-  const [reports, setReports] = useState([]);
-  const [loading, setLoading] = useState(false);
-  const [searched, setSearched] = useState(false);
-  const [error, setError] = useState("");
+const money = (value) =>
+  Number(value || 0).toLocaleString("en-IN", {
+    style: "currency",
+    currency: "INR",
+  });
 
-  const [activeTab, setActiveTab] = useState(0);
+const litres = (value) =>
+  `${Number(value || 0).toFixed(2)} L`;
 
-  const [farmers, setFarmers] = useState([]);
-const [selectedFarmer, setSelectedFarmer] = useState("");
-const [farmerReports, setFarmerReports] = useState([]);
-const [farmerLoading, setFarmerLoading] = useState(false);
-const [farmerSearched, setFarmerSearched] = useState(false);
-const [farmerError, setFarmerError] = useState("");
-const [paymentHistory, setPaymentHistory] = useState([]);
-const [paymentHistoryLoading, setPaymentHistoryLoading] = useState(false);
-const [paymentHistorySearched, setPaymentHistorySearched] = useState(false);
-const [paymentHistoryError, setPaymentHistoryError] = useState("");
+const percentage = (value) =>
+  `${Number(value || 0).toFixed(2)}%`;
 
-useEffect(() => {
-  const loadFarmers = async () => {
-    try {
-      const response = await api.get("/farmers");
+const formatDate = (value) =>
+  value
+    ? String(value).split("-").reverse().join("-")
+    : "—";
 
-      console.log("Farmers API response:", response.data);
+const sum = (rows, field) =>
+  rows.reduce(
+    (total, row) => total + Number(row[field] || 0),
+    0
+  );
 
-      setFarmers(
-        Array.isArray(response.data) ? response.data : []
-      );
-    } catch (err) {
-      console.error("Failed to load farmers:", err);
-      console.error("API error:", err.response?.status, err.response?.data);
-      setFarmerError("Unable to load farmers.");
-    }
-  };
+const months = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+];
 
-  loadFarmers();
-}, []);
-
-const [month, setMonth] = useState(
-  String(new Date().getMonth() + 1)
-);
-
-const [year, setYear] = useState(
-  String(new Date().getFullYear())
-);
-
-const [monthlyReports, setMonthlyReports] = useState([]);
-const [monthlyLoading, setMonthlyLoading] = useState(false);
-const [monthlySearched, setMonthlySearched] = useState(false);
-const [monthlyError, setMonthlyError] = useState("");
-
-  const generateReport = async () => {
-    if (!date) {
-      setError("Please select a date.");
-      return;
-    }
-
-    try {
-      setLoading(true);
-      setError("");
-      setSearched(true);
-
-      const response = await api.get("/reports/daily", {
-        params: {
-          date: date,
-        },
-      });
-
-      setReports(response.data);
-    } catch (err) {
-      console.error("Report Error:", err);
-
-      setReports([]);
-
-      setError(
-        err.response?.data?.message ||
-          "Unable to load the daily report."
-      );
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const generateMonthlyReport = async () => {
-  const selectedMonth = Number(month);
-  const selectedYear = Number(year);
-
-  if (
-    !Number.isInteger(selectedMonth) ||
-    selectedMonth < 1 ||
-    selectedMonth > 12
-  ) {
-    setMonthlyError("Please select a valid month.");
-    return;
-  }
-
-  if (
-    !Number.isInteger(selectedYear) ||
-    selectedYear < 2000 ||
-    selectedYear > 2100
-  ) {
-    setMonthlyError("Please enter a valid year.");
-    return;
-  }
-
-  try {
-    setMonthlyLoading(true);
-    setMonthlyError("");
-    setMonthlySearched(true);
-
-    const response = await api.get("/reports/monthly", {
-      params: {
-        month: selectedMonth,
-        year: selectedYear,
-      },
-    });
-
-    setMonthlyReports(
-      Array.isArray(response.data) ? response.data : []
-    );
-  } catch (err) {
-    console.error("Monthly Report Error:", err);
-
-    setMonthlyReports([]);
-
-    setMonthlyError(
-      err.response?.data?.message ||
-        "Unable to load the monthly report."
-    );
-  } finally {
-    setMonthlyLoading(false);
-  }
-};
-const generateFarmerReport = async () => {
-  if (!selectedFarmer) {
-    setFarmerError("Please select a farmer.");
-    return;
-  }
-
-  try {
-    setFarmerLoading(true);
-    setFarmerError("");
-    setFarmerSearched(true);
-    setFarmerReports([]);
-
-    const response = await api.get(
-      `/reports/farmer/${selectedFarmer}`
-    );
-
-    setFarmerReports(
-      Array.isArray(response.data) ? response.data : []
-    );
-  } catch (err) {
-    console.error("Farmer Report Error:", err);
-    setFarmerReports([]);
-
-    setFarmerError(
-      err.response?.data?.message ||
-        "Unable to load the farmer report."
-    );
-  } finally {
-    setFarmerLoading(false);
-  }
+const panelStyle = {
+  minWidth: 0,
+  width: "100%",
+  borderRadius: { xs: "16px", md: "20px" },
+  bgcolor: "background.paper",
+  backgroundImage: "none",
+  borderColor: "divider",
 };
 
-const generatePaymentHistory = async () => {
-  if (!selectedFarmer) {
-    setPaymentHistoryError("Please select a farmer.");
-    return;
-  }
+const contentStyle = {
+  minWidth: 0,
+  p: { xs: 1.5, md: 3 },
 
-  try {
-    setPaymentHistoryLoading(true);
-    setPaymentHistoryError("");
-    setPaymentHistorySearched(true);
-
-    const response = await api.get(
-      `/payments/history/${selectedFarmer}`
-    );
-
-    setPaymentHistory(
-      Array.isArray(response.data) ? response.data : []
-    );
-  } catch (err) {
-    console.error("Payment History Error:", err);
-    setPaymentHistory([]);
-
-    setPaymentHistoryError(
-      err.response?.data?.message ||
-        "Unable to load payment history."
-    );
-  } finally {
-    setPaymentHistoryLoading(false);
-  }
+  "&:last-child": {
+    pb: { xs: 1.5, md: 3 },
+  },
 };
 
-  // Total milk
-  const totalMilk = reports.reduce(
-    (sum, item) => sum + Number(item.quantity || 0),
-    0
-  );
+// Report Columns
 
-  // Total amount
-  const totalAmount = reports.reduce(
-    (sum, item) => sum + Number(item.totalAmount || 0),
-    0
-  );
+const column = (field, headerName, minWidth, formatter) => ({
+  field,
+  headerName,
+  minWidth,
+  flex: 1,
+  ...(formatter ? { valueFormatter: formatter } : {}),
+});
 
-  // Cow milk
-  const cowMilk = reports
-    .filter(
-      (item) =>
-        item.milkType?.toLowerCase() === "cow"
-    )
-    .reduce(
-      (sum, item) => sum + Number(item.quantity || 0),
-      0
-    );
-
-  // Buffalo milk
-  const buffaloMilk = reports
-    .filter(
-      (item) =>
-        item.milkType?.toLowerCase() === "buffalo"
-    )
-    .reduce(
-      (sum, item) => sum + Number(item.quantity || 0),
-      0
-    );
-
-  const columns = [
-    {
-      field: "farmerName",
-      headerName: "Farmer Name",
-      flex: 1.2,
-      minWidth: 150,
-    },
-    {
-      field: "milkType",
-      headerName: "Milk Type",
-      flex: 1,
-      minWidth: 120,
-    },
-    {
-      field: "quantity",
-      headerName: "Quantity (L)",
-      flex: 1,
-      minWidth: 120,
-      valueFormatter: (params) =>
-        `${Number(params).toFixed(2)} L`,
-    },
-    {
-      field: "fatPercentage",
-      headerName: "Fat %",
-      flex: 0.8,
-      minWidth: 90,
-      valueFormatter: (params) =>
-        `${Number(params).toFixed(2)}%`,
-    },
-    {
-      field: "ratePerLiter",
-      headerName: "Rate/L",
-      flex: 0.9,
-      minWidth: 100,
-      valueFormatter: (params) =>
-        `₹${Number(params).toFixed(2)}`,
-    },
-    {
-      field: "totalAmount",
-      headerName: "Total Amount",
-      flex: 1,
-      minWidth: 130,
-      valueFormatter: (params) =>
-        `₹${Number(params).toFixed(2)}`,
-    },
-  ];
-
-  const rows = reports.map((item, index) => ({
-    id: index + 1,
-    ...item,
-  }));
-
-  
-const monthlyTotalMilk = monthlyReports.reduce(
-  (sum, item) => sum + Number(item.totalQuantity || 0),
-  0
-);
-
-const monthlyTotalAmount = monthlyReports.reduce(
-  (sum, item) => sum + Number(item.totalAmount || 0),
-  0
-);
-
-const monthlyCowMilk = monthlyReports
-  .filter(
-    (item) => item.milkType?.toLowerCase() === "cow"
-  )
-  .reduce(
-    (sum, item) => sum + Number(item.totalQuantity || 0),
-    0
-  );
-
-const monthlyBuffaloMilk = monthlyReports
-  .filter(
-    (item) => item.milkType?.toLowerCase() === "buffalo"
-  )
-  .reduce(
-    (sum, item) => sum + Number(item.totalQuantity || 0),
-    0
-  );
-
-const monthlyRows = monthlyReports.map((item, index) => ({
-  id: index + 1,
-  ...item,
-}));
+const dailyColumns = [
+  column("farmerName", "Farmer Name", 160),
+  column("milkType", "Milk Type", 110),
+  column("quantity", "Quantity (L)", 120, litres),
+  column("fatPercentage", "Fat %", 90, percentage),
+  column("ratePerLiter", "Rate/L", 110, money),
+  column("totalAmount", "Total Amount", 140, money),
+];
 
 const monthlyColumns = [
+  column("farmerName", "Farmer Name", 160),
+  column("milkType", "Milk Type", 120),
+  column("totalQuantity", "Total Quantity", 150, litres),
+  column("totalAmount", "Total Amount", 140, money),
+];
+
+const farmerColumns = [
+  column("collectionDate", "Date", 130, formatDate),
+  column("shift", "Shift", 110),
+  column("milkType", "Milk Type", 110),
+  column("quantity", "Quantity (L)", 120, litres),
+  column("fat", "Fat %", 90, percentage),
+  column("ratePerLiter", "Rate/L", 110, money),
+  column("totalAmount", "Total Amount", 140, money),
+];
+
+const paymentColumns = [
+  column("fromDate", "From Date", 130, formatDate),
+  column("toDate", "To Date", 130, formatDate),
+  column("totalAmount", "Amount", 140, money),
   {
-    field: "farmerName",
-    headerName: "Farmer Name",
-    flex: 1.2,
-    minWidth: 160,
-  },
-  {
-    field: "milkType",
-    headerName: "Milk Type",
-    flex: 1,
-    minWidth: 120,
-  },
-  {
-    field: "totalQuantity",
-    headerName: "Total Quantity (L)",
-    flex: 1,
-    minWidth: 150,
-    valueFormatter: (value) =>
-      `${Number(value || 0).toFixed(2)} L`,
-  },
-  {
-    field: "totalAmount",
-    headerName: "Total Amount",
-    flex: 1,
-    minWidth: 140,
-    valueFormatter: (value) =>
-      `₹${Number(value || 0).toFixed(2)}`,
+    ...column("paymentStatus", "Status", 150),
+    renderCell: ({ value }) => (
+      <PaymentStatus status={value} />
+    ),
   },
 ];
 
+// Payment Status Chip
 
+function PaymentStatus({ status }) {
   return (
-    <DashboardLayout>
-      <Box>
-        <Tabs
-  value={activeTab}
-  onChange={(_, newValue) => setActiveTab(newValue)}
-  sx={{
-    mb: 3,
-    borderBottom: 1,
-    borderColor: "divider",
-  }}
->
-  <Tab label="Daily Report" />
-  <Tab label="Monthly Report" />
-  <Tab label="Farmer-wise Report" />
-  <Tab label="Payment History" />
-</Tabs>
+    <Chip
+      size="small"
+      variant="outlined"
+      label={
+        status === "TEST_SUCCESS"
+          ? "PAID (TEST)"
+          : status || "UNKNOWN"
+      }
+      color={
+        status === "PAID" ||
+        status === "TEST_SUCCESS"
+          ? "success"
+          : status === "PENDING"
+            ? "warning"
+            : status?.includes("FAILED")
+              ? "error"
+              : "default"
+      }
+      sx={{ fontWeight: 600 }}
+    />
+  );
+}
 
-{activeTab === 0 && (
-  <>
+// Responsive Page Heading
 
-        {/* Header */}
-        <Box
-          sx={{
-            display: "flex",
-            justifyContent: "space-between",
-            alignItems: "center",
-            mb: 3,
+function ReportHeading({ title, description }) {
+  return (
+    <Box sx={{ mb: { xs: 2, md: 3 } }}>
+      <Typography
+        variant="h4"
+        fontWeight={700}
+        color="text.primary"
+        sx={{
+          fontSize: {
+            xs: "1.5rem",
+            md: "2.125rem",
+          },
+        }}
+      >
+        {title}
+      </Typography>
+
+      <Typography
+        color="text.secondary"
+        sx={{
+          mt: 0.5,
+          fontSize: {
+            xs: "0.85rem",
+            md: "1rem",
+          },
+        }}
+      >
+        {description}
+      </Typography>
+    </Box>
+  );
+}
+
+// Responsive Summary Card
+
+function SummaryCard({ title, value, icon, color }) {
+  return (
+    <Card
+      variant="outlined"
+      sx={{
+        ...panelStyle,
+        height: "100%",
+      }}
+    >
+      <CardContent sx={contentStyle}>
+        <Stack
+          direction={{
+            xs: "column-reverse",
+            md: "row",
           }}
-        >
-          <Box>
-            <Typography
-              variant="h4"
-              fontWeight="700"
-              sx={{ color: "#1E293B" }}
-            >
-              Daily Milk Report
-            </Typography>
-
-            <Typography
-              variant="body2"
-              sx={{ color: "#64748B", mt: 0.5 }}
-            >
-              View milk collection and payment details for a selected date.
-            </Typography>
-          </Box>
-        </Box>
-
-        {/* Date Search */}
-        <Card
-          sx={{
-            mb: 3,
-            borderRadius: 3,
-            boxShadow: "0 4px 15px rgba(0,0,0,0.06)",
+          alignItems={{
+            xs: "flex-start",
+            md: "center",
           }}
+          justifyContent="space-between"
+          spacing={1.5}
         >
-          <CardContent>
-            <Box
+          <Box sx={{ minWidth: 0, width: "100%" }}>
+            <Typography
+              color="text.secondary"
               sx={{
-                display: "flex",
-                gap: 2,
-                alignItems: "center",
-                flexWrap: "wrap",
+                fontSize: {
+                  xs: "0.75rem",
+                  md: "0.875rem",
+                },
               }}
             >
-             <Box sx={{ minWidth: 220 }}>
-  <Typography
-    variant="body2"
-    sx={{
-      mb: 0.8,
-      fontWeight: 600,
-      color: "#475569",
-    }}
-  >
-    Select Date
-  </Typography>
-
-  <TextField
-    type="date"
-    value={date}
-    onChange={(e) => {
-      setDate(e.target.value);
-      setError("");
-    }}
-    fullWidth
-    sx={{
-      "& .MuiInputBase-root": {
-        height: 56,
-        borderRadius: 2,
-      },
-    }}
-  />
-</Box>
-
-              <Button
-                variant="contained"
-                startIcon={<SearchIcon />}
-                onClick={generateReport}
-                disabled={loading}
-                sx={{
-                  height: 56,
-                  px: 3,
-                  textTransform: "none",
-                  borderRadius: 2,
-                }}
-              >
-                {loading ? (
-                  <CircularProgress
-                    size={24}
-                    color="inherit"
-                  />
-                ) : (
-                  "Generate Report"
-                )}
-              </Button>
-            </Box>
-          </CardContent>
-        </Card>
-
-        {/* Error */}
-        {error && (
-          <Alert
-            severity="error"
-            sx={{ mb: 3 }}
-          >
-            {error}
-          </Alert>
-        )}
-
-        {/* Summary Cards */}
-        {searched && (
-          <Grid
-            container
-            spacing={2}
-            sx={{ mb: 3 }}
-          >
-
-            {/* Total Milk */}
-            <Grid item xs={12} sm={6} md={3}>
-              <Card
-                sx={{
-                  borderRadius: 3,
-                  boxShadow:
-                    "0 4px 15px rgba(0,0,0,0.06)",
-                }}
-              >
-                <CardContent>
-                  <Box
-                    sx={{
-                      display: "flex",
-                      justifyContent: "space-between",
-                    }}
-                  >
-                    <Box>
-                      <Typography
-                        variant="body2"
-                        color="text.secondary"
-                      >
-                        Total Milk
-                      </Typography>
-
-                      <Typography
-                        variant="h5"
-                        fontWeight="700"
-                        sx={{ mt: 1 }}
-                      >
-                        {totalMilk.toFixed(2)} L
-                      </Typography>
-                    </Box>
-
-                    <LocalDrinkIcon
-                      sx={{
-                        fontSize: 40,
-                        color: "#2563EB",
-                      }}
-                    />
-                  </Box>
-                </CardContent>
-              </Card>
-            </Grid>
-
-            {/* Cow Milk */}
-            <Grid item xs={12} sm={6} md={3}>
-              <Card
-                sx={{
-                  borderRadius: 3,
-                  boxShadow:
-                    "0 4px 15px rgba(0,0,0,0.06)",
-                }}
-              >
-                <CardContent>
-                  <Box
-                    sx={{
-                      display: "flex",
-                      justifyContent: "space-between",
-                    }}
-                  >
-                    <Box>
-                      <Typography
-                        variant="body2"
-                        color="text.secondary"
-                      >
-                        Cow Milk
-                      </Typography>
-
-                      <Typography
-                        variant="h5"
-                        fontWeight="700"
-                        sx={{ mt: 1 }}
-                      >
-                        {cowMilk.toFixed(2)} L
-                      </Typography>
-                    </Box>
-
-                    <AgricultureIcon
-                      sx={{
-                        fontSize: 40,
-                        color: "#16A34A",
-                      }}
-                    />
-                  </Box>
-                </CardContent>
-              </Card>
-            </Grid>
-
-            {/* Buffalo Milk */}
-            <Grid item xs={12} sm={6} md={3}>
-              <Card
-                sx={{
-                  borderRadius: 3,
-                  boxShadow:
-                    "0 4px 15px rgba(0,0,0,0.06)",
-                }}
-              >
-                <CardContent>
-                  <Box
-                    sx={{
-                      display: "flex",
-                      justifyContent: "space-between",
-                    }}
-                  >
-                    <Box>
-                      <Typography
-                        variant="body2"
-                        color="text.secondary"
-                      >
-                        Buffalo Milk
-                      </Typography>
-
-                      <Typography
-                        variant="h5"
-                        fontWeight="700"
-                        sx={{ mt: 1 }}
-                      >
-                        {buffaloMilk.toFixed(2)} L
-                      </Typography>
-                    </Box>
-
-                    <AgricultureIcon
-                      sx={{
-                        fontSize: 40,
-                        color: "#9333EA",
-                      }}
-                    />
-                  </Box>
-                </CardContent>
-              </Card>
-            </Grid>
-
-            {/* Total Amount */}
-            <Grid item xs={12} sm={6} md={3}>
-              <Card
-                sx={{
-                  borderRadius: 3,
-                  boxShadow:
-                    "0 4px 15px rgba(0,0,0,0.06)",
-                }}
-              >
-                <CardContent>
-                  <Box
-                    sx={{
-                      display: "flex",
-                      justifyContent: "space-between",
-                    }}
-                  >
-                    <Box>
-                      <Typography
-                        variant="body2"
-                        color="text.secondary"
-                      >
-                        Total Amount
-                      </Typography>
-
-                      <Typography
-                        variant="h5"
-                        fontWeight="700"
-                        sx={{ mt: 1 }}
-                      >
-                        ₹{totalAmount.toFixed(2)}
-                      </Typography>
-                    </Box>
-
-                    <CurrencyRupeeIcon
-                      sx={{
-                        fontSize: 40,
-                        color: "#F59E0B",
-                      }}
-                    />
-                  </Box>
-                </CardContent>
-              </Card>
-            </Grid>
-
-          </Grid>
-        )}
-
-        {/* Report Table */}
-        {searched && (
-          <Card
-            sx={{
-              borderRadius: 3,
-              boxShadow:
-                "0 4px 15px rgba(0,0,0,0.06)",
-            }}
-          >
-            <CardContent>
-              <Typography
-                variant="h6"
-                fontWeight="600"
-                sx={{ mb: 2 }}
-              >
-                Daily Collection Details
-              </Typography>
-
-              {reports.length === 0 ? (
-                <Alert severity="info">
-                  No milk collection records found for{" "}
-                  <strong>{date}</strong>.
-                </Alert>
-              ) : (
-                <Box sx={{ width: "100%" }}>
-                  <DataGrid
-                    rows={rows}
-                    columns={columns}
-                    autoHeight
-                    pageSizeOptions={[5, 10, 25]}
-                    initialState={{
-                      pagination: {
-                        paginationModel: {
-                          pageSize: 10,
-                          page: 0,
-                        },
-                      },
-                    }}
-                    disableRowSelectionOnClick
-                  />
-                </Box>
-              )}
-            </CardContent>
-          </Card>
-               )}
-      </>
-      )}
-
-      {activeTab === 1 && (
-        <Box>
-    <Typography variant="h4" fontWeight={700} sx={{ mb: 1 }}>
-      Monthly Milk Report
-    </Typography>
-
-    <Typography sx={{ color: "#64748B", mb: 3 }}>
-      View monthly milk collection and farmer-wise amounts.
-    </Typography>
-
-    <Card sx={{ mb: 3, borderRadius: 3 }}>
-      <CardContent>
-        <Box sx={{ display: "flex", gap: 2, flexWrap: "wrap", alignItems: "center" }}>
-          <TextField
-            select
-            label="Month"
-            value={month}
-            onChange={(e) => setMonth(e.target.value)}
-            sx={{ minWidth: 180 }}
-          >
-            {[
-              "January", "February", "March", "April",
-              "May", "June", "July", "August",
-              "September", "October", "November", "December",
-            ].map((name, index) => (
-              <MenuItem key={name} value={String(index + 1)}>
-                {name}
-              </MenuItem>
-            ))}
-          </TextField>
-
-          <TextField
-            label="Year"
-            type="number"
-            value={year}
-            onChange={(e) => setYear(e.target.value)}
-            sx={{ width: 140 }}
-          />
-
-          <Button
-            variant="contained"
-            startIcon={<SearchIcon />}
-            onClick={generateMonthlyReport}
-            disabled={monthlyLoading}
-            sx={{ height: 56, px: 3, textTransform: "none" }}
-          >
-            {monthlyLoading ? (
-              <CircularProgress size={24} color="inherit" />
-            ) : (
-              "Generate Report"
-            )}
-          </Button>
-        </Box>
-      </CardContent>
-    </Card>
-
-    {monthlyError && (
-      <Alert severity="error" sx={{ mb: 3 }}>
-        {monthlyError}
-      </Alert>
-    )}
-
-    {monthlySearched && !monthlyError && (
-      <>
-        <Grid container spacing={2} sx={{ mb: 3 }}>
-          {[
-            { title: "Total Milk", value: `${monthlyTotalMilk.toFixed(2)} L` },
-            { title: "Cow Milk", value: `${monthlyCowMilk.toFixed(2)} L` },
-            { title: "Buffalo Milk", value: `${monthlyBuffaloMilk.toFixed(2)} L` },
-            { title: "Total Amount", value: `₹${monthlyTotalAmount.toFixed(2)}` },
-          ].map((item) => (
-            <Grid item xs={12} sm={6} md={3} key={item.title}>
-              <Card sx={{ borderRadius: 3, height: "100%" }}>
-                <CardContent>
-                  <Typography color="text.secondary">
-                    {item.title}
-                  </Typography>
-                  <Typography variant="h5" fontWeight={700} sx={{ mt: 1 }}>
-                    {item.value}
-                  </Typography>
-                </CardContent>
-              </Card>
-            </Grid>
-          ))}
-        </Grid>
-
-        <Card sx={{ borderRadius: 3 }}>
-          <CardContent>
-            <Typography variant="h6" fontWeight={600} sx={{ mb: 2 }}>
-              Monthly Collection Details
+              {title}
             </Typography>
 
-            {monthlyReports.length === 0 ? (
-              <Alert severity="info">
-                No records found for {month}/{year}.
-              </Alert>
-            ) : (
-              <DataGrid
-                rows={monthlyRows}
-                columns={monthlyColumns}
-                autoHeight
-                pageSizeOptions={[5, 10, 25]}
-                initialState={{
-                  pagination: {
-                    paginationModel: { pageSize: 10, page: 0 },
-                  },
-                }}
-                disableRowSelectionOnClick
-              />
-            )}
-          </CardContent>
-        </Card>
-      </>
-    )}
-              </Box>
-              
-      )}
-      {/* Farmer-wise Report */}
-{activeTab === 2 && (
-  <Box>
-    <Typography variant="h4" fontWeight={700} sx={{ mb: 1 }}>
-      Farmer-wise Report
-    </Typography>
+            <Typography
+              fontWeight={700}
+              sx={{
+                mt: 0.5,
+                color: `${color}.main`,
+                fontSize: {
+                  xs: "1.2rem",
+                  sm: "1.4rem",
+                  md: "1.6rem",
+                },
+                overflowWrap: "anywhere",
+              }}
+            >
+              {value}
+            </Typography>
+          </Box>
 
-    <Typography sx={{ color: "#64748B", mb: 3 }}>
-      View milk collection details for an individual farmer.
-    </Typography>
+          <Box
+            sx={{
+              width: { xs: 34, md: 46 },
+              height: { xs: 34, md: 46 },
+              flexShrink: 0,
+              borderRadius: "12px",
+              bgcolor: `${color}.main`,
+              color: `${color}.contrastText`,
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
 
-    <Card sx={{ mb: 3, borderRadius: 3 }}>
-      <CardContent>
+              "& .MuiSvgIcon-root": {
+                fontSize: { xs: 19, md: 26 },
+              },
+            }}
+          >
+            {icon}
+          </Box>
+        </Stack>
+      </CardContent>
+    </Card>
+  );
+}
+
+// Summary Cards Grid
+
+function SummaryGrid({ items }) {
+  return (
+    <Box
+      sx={{
+        display: "grid",
+        gridTemplateColumns: {
+          xs: "repeat(2, minmax(0, 1fr))",
+          lg: `repeat(${items.length}, minmax(0, 1fr))`,
+        },
+        gap: { xs: 1, md: 2 },
+        mb: { xs: 2, md: 3 },
+      }}
+    >
+      {items.map((item) => (
+        <SummaryCard key={item.title} {...item} />
+      ))}
+    </Box>
+  );
+}
+
+// Milk Summary Calculation
+
+function MilkSummary({ rows, quantityField }) {
+  const cowRows = rows.filter(
+    (row) => row.milkType?.toLowerCase() === "cow"
+  );
+
+  const buffaloRows = rows.filter(
+    (row) => row.milkType?.toLowerCase() === "buffalo"
+  );
+
+  return (
+    <SummaryGrid
+      items={[
+        {
+          title: "Total Milk",
+          value: litres(sum(rows, quantityField)),
+          icon: <LocalDrinkIcon />,
+          color: "primary",
+        },
+        {
+          title: "Cow Milk",
+          value: litres(sum(cowRows, quantityField)),
+          icon: <AgricultureIcon />,
+          color: "success",
+        },
+        {
+          title: "Buffalo Milk",
+          value: litres(sum(buffaloRows, quantityField)),
+          icon: <AgricultureIcon />,
+          color: "secondary",
+        },
+        {
+          title: "Total Amount",
+          value: money(sum(rows, "totalAmount")),
+          icon: <CurrencyRupeeIcon />,
+          color: "warning",
+        },
+      ]}
+    />
+  );
+}
+
+// Generate Report Button
+
+function GenerateButton({
+  loading,
+  onClick,
+  label = "Generate Report",
+  disabled = false,
+}) {
+  return (
+    <Button
+      variant="contained"
+      startIcon={
+        loading ? (
+          <CircularProgress
+            size={18}
+            color="inherit"
+          />
+        ) : (
+          <SearchIcon />
+        )
+      }
+      onClick={onClick}
+      disabled={loading || disabled}
+      sx={{
+        minHeight: { xs: 44, md: 56 },
+        px: 3,
+        borderRadius: "10px",
+        textTransform: "none",
+        width: { xs: "100%", sm: "auto" },
+        whiteSpace: "nowrap",
+      }}
+    >
+      {loading ? "Loading..." : label}
+    </Button>
+  );
+}
+
+// Filter Panel
+
+function FilterPanel({ children }) {
+  return (
+    <Card
+      variant="outlined"
+      sx={{
+        ...panelStyle,
+        mb: { xs: 2, md: 3 },
+      }}
+    >
+      <CardContent sx={contentStyle}>
         <Box
           sx={{
             display: "flex",
-            gap: 2,
+            flexDirection: {
+              xs: "column",
+              sm: "row",
+            },
+            alignItems: {
+              xs: "stretch",
+              sm: "center",
+            },
             flexWrap: "wrap",
-            alignItems: "center",
+            gap: 1.5,
+
+            "& .MuiTextField-root": {
+              minWidth: 0,
+            },
           }}
         >
-          <TextField
-            select
-            label="Select Farmer"
-            value={selectedFarmer}
-            onChange={(e) => {
-              setSelectedFarmer(e.target.value);
-              setFarmerError("");
-            }}
-            sx={{ minWidth: 250 }}
-          >
-{farmers.map((farmer) => (
-  <MenuItem key={farmer.id} value={farmer.id}>
-    {farmer.farmerName} ({farmer.farmerCode})
-  </MenuItem>
-))}
-          </TextField>
-
-          <Button
-            variant="contained"
-            startIcon={<SearchIcon />}
-            onClick={generateFarmerReport}
-            disabled={farmerLoading}
-            sx={{ height: 56, px: 3, textTransform: "none" }}
-          >
-            {farmerLoading ? (
-              <CircularProgress size={24} color="inherit" />
-            ) : (
-              "Generate Report"
-            )}
-          </Button>
+          {children}
         </Box>
       </CardContent>
     </Card>
+  );
+}
 
-    {farmerError && (
-      <Alert severity="error" sx={{ mb: 3 }}>
-        {farmerError}
-      </Alert>
-    )}
+// Mobile Record Field
 
-    {farmerSearched && !farmerError && (
-      <Card sx={{ borderRadius: 3 }}>
-        <CardContent>
-          <Typography variant="h6" fontWeight={600} sx={{ mb: 2 }}>
-            Farmer Collection Details
+function RecordField({ label, value }) {
+  return (
+    <Box sx={{ minWidth: 0 }}>
+      <Typography
+        variant="caption"
+        color="text.secondary"
+      >
+        {label}
+      </Typography>
+
+      <Typography
+        variant="body2"
+        fontWeight={600}
+        sx={{ overflowWrap: "anywhere" }}
+      >
+        {value ?? "—"}
+      </Typography>
+    </Box>
+  );
+}
+
+// Mobile Report Record
+
+function MobileRecord({ row, type }) {
+  const payment = type === "payment";
+  const farmer = type === "farmer";
+  const monthly = type === "monthly";
+
+  return (
+    <Card
+      variant="outlined"
+      sx={{
+        borderRadius: "14px",
+        minWidth: 0,
+        bgcolor: "background.default",
+        backgroundImage: "none",
+      }}
+    >
+      <CardContent
+        sx={{
+          p: 1.5,
+          "&:last-child": { pb: 1.5 },
+        }}
+      >
+        <Stack
+          direction="row"
+          alignItems="flex-start"
+          justifyContent="space-between"
+          gap={1}
+          mb={1.5}
+        >
+          <Box sx={{ minWidth: 0 }}>
+            <Typography
+              fontWeight={700}
+              sx={{ overflowWrap: "anywhere" }}
+            >
+              {payment
+                ? "Payment Record"
+                : farmer
+                  ? formatDate(row.collectionDate)
+                  : row.farmerName || "Unknown Farmer"}
+            </Typography>
+
+            <Typography
+              variant="caption"
+              color="text.secondary"
+            >
+              {payment
+                ? "Payment history"
+                : farmer
+                  ? row.shift || "Milk collection"
+                  : "Milk collection"}
+            </Typography>
+          </Box>
+
+          {payment ? (
+            <PaymentStatus
+              status={row.paymentStatus}
+            />
+          ) : (
+            <Chip
+              size="small"
+              variant="outlined"
+              label={row.milkType || "—"}
+              color={
+                row.milkType?.toUpperCase() === "COW"
+                  ? "success"
+                  : "primary"
+              }
+            />
+          )}
+        </Stack>
+
+        <Divider sx={{ mb: 1.5 }} />
+
+        <Box
+          sx={{
+            display: "grid",
+            gridTemplateColumns:
+              "repeat(2, minmax(0, 1fr))",
+            gap: 1.5,
+          }}
+        >
+          {payment ? (
+            <>
+              <RecordField
+                label="From Date"
+                value={formatDate(row.fromDate)}
+              />
+
+              <RecordField
+                label="To Date"
+                value={formatDate(row.toDate)}
+              />
+            </>
+          ) : (
+            <>
+              <RecordField
+                label="Milk Quantity"
+                value={litres(
+                  monthly
+                    ? row.totalQuantity
+                    : row.quantity
+                )}
+              />
+
+              {!monthly && (
+                <>
+                  <RecordField
+                    label="Fat Percentage"
+                    value={percentage(
+                      farmer
+                        ? row.fat
+                        : row.fatPercentage
+                    )}
+                  />
+
+                  <RecordField
+                    label="Rate per Litre"
+                    value={money(row.ratePerLiter)}
+                  />
+                </>
+              )}
+
+              {farmer && (
+                <RecordField
+                  label="Shift"
+                  value={row.shift}
+                />
+              )}
+            </>
+          )}
+        </Box>
+
+        <Box
+          sx={{
+            mt: 1.5,
+            p: 1.5,
+            bgcolor: "action.hover",
+            borderRadius: "10px",
+          }}
+        >
+          <Typography
+            variant="caption"
+            color="text.secondary"
+          >
+            {payment
+              ? "Payment Amount"
+              : "Total Amount"}
           </Typography>
 
-          {farmerReports.length === 0 ? (
-            <Alert severity="info">
-              No collection records found for this farmer.
-            </Alert>
-          ) : (
+          <Typography
+            fontWeight={700}
+            color={
+              payment &&
+              row.paymentStatus !== "PAID" &&
+              row.paymentStatus !== "TEST_SUCCESS"
+                ? "text.primary"
+                : "success.main"
+            }
+            sx={{
+              fontSize: "1.4rem",
+              overflowWrap: "anywhere",
+            }}
+          >
+            {money(row.totalAmount)}
+          </Typography>
+        </Box>
+      </CardContent>
+    </Card>
+  );
+}
+
+// Responsive Report Results
+
+function ReportResults({
+  title,
+  rows,
+  columns,
+  type,
+  emptyMessage,
+}) {
+  const theme = useTheme();
+
+  const isMobile = useMediaQuery(
+    theme.breakpoints.down("sm")
+  );
+
+  const [page, setPage] = useState(1);
+
+  const pageSize = 10;
+
+  const pageCount = Math.max(
+    1,
+    Math.ceil(rows.length / pageSize)
+  );
+
+  const currentPage = Math.min(page, pageCount);
+
+  useEffect(() => {
+    setPage(1);
+  }, [rows]);
+
+  const visibleRows = rows.slice(
+    (currentPage - 1) * pageSize,
+    currentPage * pageSize
+  );
+
+  return (
+    <Card variant="outlined" sx={panelStyle}>
+      <CardContent sx={contentStyle}>
+        <Stack
+          direction="row"
+          justifyContent="space-between"
+          alignItems="center"
+          flexWrap="wrap"
+          gap={1}
+          mb={2}
+        >
+          <Typography
+            fontWeight={700}
+            sx={{
+              fontSize: {
+                xs: "1.05rem",
+                md: "1.25rem",
+              },
+            }}
+          >
+            {title}
+          </Typography>
+
+          <Chip
+            size="small"
+            variant="outlined"
+            color="primary"
+            label={`${rows.length} Records`}
+          />
+        </Stack>
+
+        {rows.length === 0 ? (
+          <Alert severity="info">
+            {emptyMessage}
+          </Alert>
+        ) : isMobile ? (
+          <Stack spacing={1.5}>
+            {visibleRows.map((row, index) => (
+              <MobileRecord
+                key={
+                  row.id ??
+                  (currentPage - 1) * pageSize + index
+                }
+                row={row}
+                type={type}
+              />
+            ))}
+
+            {pageCount > 1 && (
+              <Pagination
+                count={pageCount}
+                page={currentPage}
+                onChange={(_, value) =>
+                  setPage(value)
+                }
+                size="small"
+                color="primary"
+                siblingCount={0}
+                sx={{
+                  alignSelf: "center",
+                  py: 1,
+                }}
+              />
+            )}
+          </Stack>
+        ) : (
+          <Box
+            sx={{
+              width: "100%",
+              minWidth: 0,
+              overflow: "hidden",
+            }}
+          >
             <DataGrid
-              rows={farmerReports.map((item, index) => ({
+              rows={rows.map((row, index) => ({
+                ...row,
                 id: index + 1,
-                ...item,
               }))}
-              columns={[
-                {
-                  field: "collectionDate",
-                  headerName: "Date",
-                  minWidth: 130,
-                  flex: 1,
-                },
-                {
-                  field: "shift",
-                  headerName: "Shift",
-                  minWidth: 100,
-                  flex: 0.8,
-                },
-                {
-                  field: "milkType",
-                  headerName: "Milk Type",
-                  minWidth: 110,
-                  flex: 0.8,
-                },
-                {
-                  field: "quantity",
-                  headerName: "Quantity (L)",
-                  minWidth: 120,
-                  flex: 1,
-                  valueFormatter: (value) =>
-                    `${Number(value || 0).toFixed(2)} L`,
-                },
-                {
-                  field: "fat",
-                  headerName: "Fat %",
-                  minWidth: 90,
-                  flex: 0.7,
-                },
-                {
-                  field: "ratePerLiter",
-                  headerName: "Rate/L",
-                  minWidth: 110,
-                  flex: 0.9,
-                  valueFormatter: (value) =>
-                    `₹${Number(value || 0).toFixed(2)}`,
-                },
-                {
-                  field: "totalAmount",
-                  headerName: "Total Amount",
-                  minWidth: 130,
-                  flex: 1,
-                  valueFormatter: (value) =>
-                    `₹${Number(value || 0).toFixed(2)}`,
-                },
-              ]}
+              columns={columns}
               autoHeight
               pageSizeOptions={[5, 10, 25]}
               initialState={{
                 pagination: {
-                  paginationModel: { pageSize: 10, page: 0 },
+                  paginationModel: {
+                    pageSize: 10,
+                    page: 0,
+                  },
                 },
               }}
               disableRowSelectionOnClick
+              sx={{
+                width: "100%",
+                minWidth: 0,
+                borderRadius: "12px",
+                borderColor: "divider",
+
+                "& .MuiDataGrid-columnHeaders": {
+                  bgcolor: "action.hover",
+                },
+
+                "& .MuiDataGrid-columnHeaderTitle": {
+                  fontWeight: 700,
+                },
+              }}
             />
-          )}
-        </CardContent>
-      </Card>
-    )}
-  </Box>
-)}
-{/* Payment History */}
-{activeTab === 3 && (
-  <Box>
-    <Typography variant="h4" fontWeight={700} sx={{ mb: 1 }}>
-      Payment History
-    </Typography>
+          </Box>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
 
-    <Typography sx={{ color: "#64748B", mb: 3 }}>
-      View payment periods, amounts, and payment status for a selected farmer.
-    </Typography>
+// Reusable Report State
 
-    <Card sx={{ mb: 3, borderRadius: 3 }}>
-      <CardContent>
+const emptyReport = () => ({
+  rows: [],
+  loading: false,
+  searched: false,
+  error: "",
+});
+
+function useReport() {
+  const [state, setState] = useState(emptyReport);
+  const requestId = useRef(0);
+
+  const reset = () => {
+    requestId.current += 1;
+    setState(emptyReport());
+  };
+
+  const fail = (error) => {
+    requestId.current += 1;
+
+    setState({
+      ...emptyReport(),
+      error,
+    });
+  };
+
+  const generate = async (
+    endpoint,
+    params,
+    fallback
+  ) => {
+    const id = ++requestId.current;
+
+    setState({
+      ...emptyReport(),
+      loading: true,
+    });
+
+    try {
+      const response = await api.get(endpoint, {
+        params,
+      });
+
+      if (id !== requestId.current) return;
+
+      setState({
+        rows: Array.isArray(response.data)
+          ? response.data
+          : [],
+        loading: false,
+        searched: true,
+        error: "",
+      });
+    } catch (error) {
+      if (id !== requestId.current) return;
+
+      setState({
+        ...emptyReport(),
+        error:
+          error.response?.data?.message ||
+          fallback,
+      });
+    }
+  };
+
+  useEffect(() => {
+    return () => {
+      requestId.current += 1;
+    };
+  }, []);
+
+  return {
+    ...state,
+    reset,
+    fail,
+    generate,
+  };
+}
+
+// Report Error and Loading State
+
+function ReportFeedback({ report }) {
+  return (
+    <>
+      {report.error && (
+        <Alert
+          severity="error"
+          sx={{ mb: 2 }}
+        >
+          {report.error}
+        </Alert>
+      )}
+
+      {report.loading && (
         <Box
           sx={{
             display: "flex",
-            gap: 2,
-            flexWrap: "wrap",
             alignItems: "center",
+            justifyContent: "center",
+            gap: 1.5,
+            py: 4,
           }}
         >
-          <TextField
-            select
-            label="Select Farmer"
-            value={selectedFarmer}
-            onChange={(e) => {
-              setSelectedFarmer(e.target.value);
-              setPaymentHistoryError("");
-              setPaymentHistorySearched(false);
-            }}
-            sx={{ minWidth: 250 }}
-          >
-            {farmers.map((farmer) => (
-              <MenuItem key={farmer.id} value={farmer.id}>
-                {farmer.farmerName} ({farmer.farmerCode})
-              </MenuItem>
-            ))}
-          </TextField>
+          <CircularProgress size={26} />
 
-          <Button
-            variant="contained"
-            startIcon={<SearchIcon />}
-            onClick={generatePaymentHistory}
-            disabled={paymentHistoryLoading}
-            sx={{ height: 56, px: 3, textTransform: "none" }}
-          >
-            {paymentHistoryLoading ? (
-              <CircularProgress size={24} color="inherit" />
-            ) : (
-              "View Payment History"
-            )}
-          </Button>
+          <Typography color="text.secondary">
+            Loading report...
+          </Typography>
         </Box>
-      </CardContent>
-    </Card>
+      )}
+    </>
+  );
+}
 
-    {paymentHistoryError && (
-      <Alert severity="error" sx={{ mb: 3 }}>
-        {paymentHistoryError}
-      </Alert>
-    )}
+// Main Reports Component
 
-    {paymentHistorySearched && !paymentHistoryError && (
-      <>
-        <Grid container spacing={2} sx={{ mb: 3 }}>
-          <Grid item xs={12} sm={6}>
-            <Card sx={{ borderRadius: 3, height: "100%" }}>
-              <CardContent>
-                <Typography color="text.secondary">
-                  Total Payments
-                </Typography>
-                <Typography variant="h5" fontWeight={700} sx={{ mt: 1 }}>
-                  {paymentHistory.length}
-                </Typography>
-              </CardContent>
-            </Card>
-          </Grid>
+export default function Reports() {
+  const theme = useTheme();
 
-          <Grid item xs={12} sm={6}>
-            <Card sx={{ borderRadius: 3, height: "100%" }}>
-              <CardContent>
-                <Typography color="text.secondary">
-                  Total Payment Amount
-                </Typography>
-                <Typography variant="h5" fontWeight={700} sx={{ mt: 1 }}>
-                  ₹
-                  {paymentHistory
-                    .reduce(
-                      (sum, item) =>
-                        sum + Number(item.totalAmount || 0),
-                      0
-                    )
-                    .toFixed(2)}
-                </Typography>
-              </CardContent>
-            </Card>
-          </Grid>
-        </Grid>
+  const isMobile = useMediaQuery(
+    theme.breakpoints.down("sm")
+  );
 
-        <Card sx={{ borderRadius: 3 }}>
-          <CardContent>
-            <Typography variant="h6" fontWeight={600} sx={{ mb: 2 }}>
-              Payment Records
-            </Typography>
+  const [activeTab, setActiveTab] = useState(0);
 
-            {paymentHistory.length === 0 ? (
-              <Alert severity="info">
-                No payment records found for this farmer.
-              </Alert>
-            ) : (
-              <DataGrid
-                rows={paymentHistory.map((item, index) => ({
-                  id: index + 1,
-                  ...item,
-                }))}
-                columns={[
-                  {
-                    field: "fromDate",
-                    headerName: "From Date",
-                    minWidth: 130,
-                    flex: 1,
-                  },
-                  {
-                    field: "toDate",
-                    headerName: "To Date",
-                    minWidth: 130,
-                    flex: 1,
-                  },
-                  {
-                    field: "totalAmount",
-                    headerName: "Amount",
-                    minWidth: 140,
-                    flex: 1,
-                    valueFormatter: (value) =>
-                      `₹${Number(value || 0).toFixed(2)}`,
-                  },
-                  {
-                    field: "paymentStatus",
-                    headerName: "Status",
-                    minWidth: 120,
-                    flex: 1,
-                  },
-                ]}
-                autoHeight
-                pageSizeOptions={[5, 10, 25]}
-                initialState={{
-                  pagination: {
-                    paginationModel: { pageSize: 10, page: 0 },
+  const [date, setDate] = useState("");
+
+  const [month, setMonth] = useState(
+    String(new Date().getMonth() + 1)
+  );
+
+  const [year, setYear] = useState(
+    String(new Date().getFullYear())
+  );
+
+  const [farmers, setFarmers] = useState([]);
+
+  const [selectedFarmer, setSelectedFarmer] =
+    useState("");
+
+  const [farmersLoading, setFarmersLoading] =
+    useState(true);
+
+  const [farmersError, setFarmersError] =
+    useState("");
+
+  const dailyReport = useReport();
+  const monthlyReport = useReport();
+  const farmerReport = useReport();
+  const paymentReport = useReport();
+
+  // Load Farmers
+
+  useEffect(() => {
+    let active = true;
+
+    const loadFarmers = async () => {
+      try {
+        const response = await api.get("/farmers");
+
+        if (active) {
+          setFarmers(
+            Array.isArray(response.data)
+              ? response.data
+              : []
+          );
+        }
+      } catch (error) {
+        if (active) {
+          setFarmersError(
+            error.response?.data?.message ||
+              "Unable to load farmers."
+          );
+        }
+      } finally {
+        if (active) {
+          setFarmersLoading(false);
+        }
+      }
+    };
+
+    loadFarmers();
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Generate Daily Report
+
+  const generateDailyReport = () => {
+    if (!date) {
+      dailyReport.fail("Please select a date.");
+      return;
+    }
+
+    dailyReport.generate(
+      "/reports/daily",
+      { date },
+      "Unable to load the daily report."
+    );
+  };
+
+  // Generate Monthly Report
+
+  const generateMonthlyReport = () => {
+    const selectedMonth = Number(month);
+    const selectedYear = Number(year);
+
+    if (
+      !Number.isInteger(selectedMonth) ||
+      selectedMonth < 1 ||
+      selectedMonth > 12
+    ) {
+      monthlyReport.fail(
+        "Please select a valid month."
+      );
+
+      return;
+    }
+
+    if (
+      !Number.isInteger(selectedYear) ||
+      selectedYear < 2000 ||
+      selectedYear > 2100
+    ) {
+      monthlyReport.fail(
+        "Please enter a valid year."
+      );
+
+      return;
+    }
+
+    monthlyReport.generate(
+      "/reports/monthly",
+      {
+        month: selectedMonth,
+        year: selectedYear,
+      },
+      "Unable to load the monthly report."
+    );
+  };
+
+  // Generate Farmer Report
+
+  const generateFarmerReport = () => {
+    if (!selectedFarmer) {
+      farmerReport.fail(
+        "Please select a farmer."
+      );
+
+      return;
+    }
+
+    farmerReport.generate(
+      `/reports/farmer/${selectedFarmer}`,
+      {},
+      "Unable to load the farmer report."
+    );
+  };
+
+  // Generate Payment History
+
+  const generatePaymentHistory = () => {
+    if (!selectedFarmer) {
+      paymentReport.fail(
+        "Please select a farmer."
+      );
+
+      return;
+    }
+
+    paymentReport.generate(
+      `/payments/history/${selectedFarmer}`,
+      {},
+      "Unable to load payment history."
+    );
+  };
+
+  // Farmer Selection
+
+  const handleFarmerChange = (event) => {
+    setSelectedFarmer(event.target.value);
+
+    farmerReport.reset();
+    paymentReport.reset();
+  };
+
+  const farmerSelector = (
+    <TextField
+      select
+      label="Select Farmer"
+      value={selectedFarmer}
+      onChange={handleFarmerChange}
+      disabled={farmersLoading}
+      size={isMobile ? "small" : "medium"}
+      sx={{
+        width: {
+          xs: "100%",
+          sm: 280,
+        },
+      }}
+    >
+      <MenuItem value="">
+        Select farmer
+      </MenuItem>
+
+      {farmers.map((farmer) => (
+        <MenuItem
+          key={farmer.id}
+          value={farmer.id}
+          sx={{ whiteSpace: "normal" }}
+        >
+          {farmer.farmerName} ({farmer.farmerCode})
+        </MenuItem>
+      ))}
+    </TextField>
+  );
+
+  return (
+    <DashboardLayout>
+      <Box
+        sx={{
+          width: "100%",
+          minWidth: 0,
+          boxSizing: "border-box",
+          color: "text.primary",
+          pb: 3,
+        }}
+      >
+        {/* Responsive Report Navigation */}
+
+        <Box
+          sx={{
+            width: "100%",
+            minWidth: 0,
+            mb: { xs: 2, md: 3 },
+            borderBottom: 1,
+            borderColor: "divider",
+          }}
+        >
+          <Tabs
+            value={activeTab}
+            onChange={(_, value) =>
+              setActiveTab(value)
+            }
+            variant="scrollable"
+            scrollButtons="auto"
+            allowScrollButtonsMobile
+            sx={{
+              minHeight: 44,
+
+              "& .MuiTab-root": {
+                minHeight: 44,
+                minWidth: "auto",
+                px: { xs: 1.5, md: 3 },
+                fontSize: {
+                  xs: "0.78rem",
+                  md: "0.875rem",
+                },
+                textTransform: "none",
+                fontWeight: 600,
+                whiteSpace: "nowrap",
+              },
+
+              "& .MuiTabs-scrollButtons": {
+                width: { xs: 24, md: 40 },
+              },
+            }}
+          >
+            <Tab label="Daily Report" />
+            <Tab label="Monthly Report" />
+            <Tab label="Farmer-wise Report" />
+            <Tab label="Payment History" />
+          </Tabs>
+        </Box>
+
+        {/* Daily Report */}
+
+        {activeTab === 0 && (
+          <>
+            <ReportHeading
+              title="Daily Milk Report"
+              description="View milk collection and amounts for a selected date."
+            />
+
+            <FilterPanel>
+              <TextField
+                type="date"
+                label="Select Date"
+                value={date}
+                onChange={(event) => {
+                  setDate(event.target.value);
+                  dailyReport.reset();
+                }}
+                size={isMobile ? "small" : "medium"}
+                slotProps={{
+                  inputLabel: {
+                    shrink: true,
                   },
                 }}
-                disableRowSelectionOnClick
+                sx={{
+                  width: {
+                    xs: "100%",
+                    sm: 240,
+                  },
+                }}
               />
+
+              <GenerateButton
+                loading={dailyReport.loading}
+                onClick={generateDailyReport}
+              />
+            </FilterPanel>
+
+            <ReportFeedback report={dailyReport} />
+
+            {dailyReport.searched &&
+              !dailyReport.error && (
+                <>
+                  <MilkSummary
+                    rows={dailyReport.rows}
+                    quantityField="quantity"
+                  />
+
+                  <ReportResults
+                    title="Daily Collection Details"
+                    rows={dailyReport.rows}
+                    columns={dailyColumns}
+                    type="daily"
+                    emptyMessage={`No milk collection records found for ${formatDate(date)}.`}
+                  />
+                </>
+              )}
+          </>
+        )}
+
+        {/* Monthly Report */}
+
+        {activeTab === 1 && (
+          <>
+            <ReportHeading
+              title="Monthly Milk Report"
+              description="View monthly milk collection and farmer-wise amounts."
+            />
+
+            <FilterPanel>
+              <Box
+                sx={{
+                  display: "grid",
+                  gridTemplateColumns:
+                    "repeat(2, minmax(0, 1fr))",
+                  gap: 1.5,
+                  width: {
+                    xs: "100%",
+                    sm: 340,
+                  },
+                }}
+              >
+                <TextField
+                  select
+                  fullWidth
+                  label="Month"
+                  value={month}
+                  size={isMobile ? "small" : "medium"}
+                  onChange={(event) => {
+                    setMonth(event.target.value);
+                    monthlyReport.reset();
+                  }}
+                >
+                  {months.map((name, index) => (
+                    <MenuItem
+                      key={name}
+                      value={String(index + 1)}
+                    >
+                      {name}
+                    </MenuItem>
+                  ))}
+                </TextField>
+
+                <TextField
+                  fullWidth
+                  label="Year"
+                  type="number"
+                  value={year}
+                  size={isMobile ? "small" : "medium"}
+                  onChange={(event) => {
+                    setYear(event.target.value);
+                    monthlyReport.reset();
+                  }}
+                  slotProps={{
+                    htmlInput: {
+                      min: 2000,
+                      max: 2100,
+                    },
+                  }}
+                />
+              </Box>
+
+              <GenerateButton
+                loading={monthlyReport.loading}
+                onClick={generateMonthlyReport}
+              />
+            </FilterPanel>
+
+            <ReportFeedback report={monthlyReport} />
+
+            {monthlyReport.searched &&
+              !monthlyReport.error && (
+                <>
+                  <MilkSummary
+                    rows={monthlyReport.rows}
+                    quantityField="totalQuantity"
+                  />
+
+                  <ReportResults
+                    title="Monthly Collection Details"
+                    rows={monthlyReport.rows}
+                    columns={monthlyColumns}
+                    type="monthly"
+                    emptyMessage={`No records found for ${months[Number(month) - 1]} ${year}.`}
+                  />
+                </>
+              )}
+          </>
+        )}
+
+        {/* Farmer-wise Report */}
+
+        {activeTab === 2 && (
+          <>
+            <ReportHeading
+              title="Farmer-wise Report"
+              description="View milk collection details for an individual farmer."
+            />
+
+            <FilterPanel>
+              {farmerSelector}
+
+              <GenerateButton
+                loading={farmerReport.loading}
+                disabled={farmersLoading}
+                onClick={generateFarmerReport}
+              />
+            </FilterPanel>
+
+            {farmersError && (
+              <Alert severity="error" sx={{ mb: 2 }}>
+                {farmersError}
+              </Alert>
             )}
-          </CardContent>
-        </Card>
-      </>
-    )}
-  </Box>
-)}
-    </Box>
-  </DashboardLayout>
-);
+
+            <ReportFeedback report={farmerReport} />
+
+            {farmerReport.searched &&
+              !farmerReport.error && (
+                <>
+                  <MilkSummary
+                    rows={farmerReport.rows}
+                    quantityField="quantity"
+                  />
+
+                  <ReportResults
+                    title="Farmer Collection Details"
+                    rows={farmerReport.rows}
+                    columns={farmerColumns}
+                    type="farmer"
+                    emptyMessage="No collection records found for this farmer."
+                  />
+                </>
+              )}
+          </>
+        )}
+
+        {/* Payment History */}
+
+        {activeTab === 3 && (
+          <>
+            <ReportHeading
+              title="Payment History"
+              description="View payment periods, amounts and payment status for a selected farmer."
+            />
+
+            <FilterPanel>
+              {farmerSelector}
+
+              <GenerateButton
+                loading={paymentReport.loading}
+                disabled={farmersLoading}
+                onClick={generatePaymentHistory}
+                label="View Payment History"
+              />
+            </FilterPanel>
+
+            {farmersError && (
+              <Alert severity="error" sx={{ mb: 2 }}>
+                {farmersError}
+              </Alert>
+            )}
+
+            <ReportFeedback report={paymentReport} />
+
+            {paymentReport.searched &&
+              !paymentReport.error && (
+                <>
+                  <SummaryGrid
+                    items={[
+                      {
+                        title: "Total Payment Records",
+                        value: paymentReport.rows.length,
+                        icon: <ReceiptLongIcon />,
+                        color: "primary",
+                      },
+                      {
+                        title: "Total Recorded Amount",
+                        value: money(
+                          sum(
+                            paymentReport.rows,
+                            "totalAmount"
+                          )
+                        ),
+                        icon: <CurrencyRupeeIcon />,
+                        color: "success",
+                      },
+                    ]}
+                  />
+
+                  <Alert
+                    severity="info"
+                    sx={{
+                      mb: 2,
+                      borderRadius: "12px",
+                      fontSize: {
+                        xs: "0.75rem",
+                        md: "0.875rem",
+                      },
+                    }}
+                  >
+                    Recorded amounts may include pending
+                    and test payments. Test payments do
+                    not represent real money transfers.
+                  </Alert>
+
+                  <ReportResults
+                    title="Payment Records"
+                    rows={paymentReport.rows}
+                    columns={paymentColumns}
+                    type="payment"
+                    emptyMessage="No payment records found for this farmer."
+                  />
+                </>
+              )}
+          </>
+        )}
+      </Box>
+    </DashboardLayout>
+  );
 }

@@ -34,12 +34,19 @@ import {
   Chip,
   CircularProgress,
   Divider,
+  useMediaQuery,
+  useTheme,
+  Pagination,
 } from "@mui/material";
 
 import { DataGrid } from "@mui/x-data-grid";
 import DashboardLayout from "../../components/layout/DashboardLayout";
 
 export default function Farmers() {
+  const theme = useTheme();
+  const isMobile = useMediaQuery(theme.breakpoints.down("sm"));
+  const [mobilePage, setMobilePage] = useState(1);
+  const mobilePageSize = 10;
   const [farmers, setFarmers] = useState([]);
   const [accountStatus, setAccountStatus] = useState({});
   const [accountOpen, setAccountOpen] = useState(false);
@@ -335,6 +342,10 @@ export default function Farmers() {
       farmer.village?.toLowerCase().includes(search)
     );
   });
+
+  const mobilePageCount = Math.max(1, Math.ceil(filteredFarmers.length / mobilePageSize));
+  const currentMobilePage = Math.min(mobilePage, mobilePageCount);
+  const mobileFarmers = filteredFarmers.slice((currentMobilePage - 1) * mobilePageSize, currentMobilePage * mobilePageSize);
 
   // Load login account status for each farmer
   useEffect(() => {
@@ -661,76 +672,74 @@ export default function Farmers() {
 
   return (
     <DashboardLayout>
-      <Box>
+      <Box sx={{ width: "100%", minWidth: 0 }}>
         {/* Page Header */}
-        <Box
-          sx={{
-            display: "flex",
-            justifyContent: "space-between",
-            alignItems: "center",
-            mb: 3,
-          }}
-        >
-          <Typography variant="h4" fontWeight="bold">
+        <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 1.5, mb: { xs: 2, md: 3 } }}>
+          <Typography variant="h4" fontWeight="bold" sx={{ fontSize: { xs: "1.5rem", md: "2.125rem" } }}>
             Farmers
           </Typography>
-
-          <Button variant="contained" onClick={handleOpen}>
+          <Button variant="contained" startIcon={<PersonAddIcon />} onClick={handleOpen} sx={{ minHeight: 44 }}>
             Add Farmer
           </Button>
         </Box>
 
-        {/* Farmers Table */}
-        <Paper
-          sx={{
-            height: 550,
-            borderRadius: 4,
-            p: 2,
-          }}
-        >
-          {/* Search */}
-          <Box
-            sx={{
-              display: "flex",
-              gap: 2,
-              mb: 3,
-              flexWrap: "wrap",
-            }}
-          >
-            <TextField
-              label="Search Farmer"
-              size="small"
-              value={searchText}
-              onChange={(e) => setSearchText(e.target.value)}
-              sx={{ minWidth: 300 }}
-            />
-
-            <Button
-              variant="outlined"
-              onClick={() => setSearchText("")}
-            >
-              Clear
-            </Button>
+        <Paper elevation={0} sx={{ border: "1px solid", borderColor: "divider", borderRadius: { xs: "16px", md: 4 }, p: { xs: 1.5, md: 2 }, minWidth: 0 }}>
+          <Box sx={{ display: "flex", gap: 1, mb: 2, alignItems: "center" }}>
+            <TextField label="Search Farmer" size="small" value={searchText} onChange={(e) => { setSearchText(e.target.value); setMobilePage(1); }} sx={{ flex: { xs: 1, sm: "0 1 300px" }, minWidth: 0 }} />
+            <Button variant="outlined" onClick={() => { setSearchText(""); setMobilePage(1); }} sx={{ flexShrink: 0, minHeight: 40 }}>Clear</Button>
           </Box>
-
-          <DataGrid
-            rows={filteredFarmers}
-            columns={columns}
-            getRowId={(row) => row.id}
-            pageSizeOptions={[5, 10, 20]}
-            initialState={{
-              pagination: {
-                paginationModel: {
-                  pageSize: 5,
-                },
-              },
-            }}
-          />
+          {isMobile ? (
+            <Stack spacing={1.5}>
+              <Typography variant="body2" color="text.secondary">{filteredFarmers.length} farmers</Typography>
+              {mobileFarmers.length === 0 && <Typography color="text.secondary" textAlign="center" sx={{ py: 3 }}>No farmers found</Typography>}
+              {mobileFarmers.map((farmer) => (
+                <Paper key={farmer.id} variant="outlined" sx={{ p: 1.5, borderRadius: "12px", minWidth: 0, bgcolor: "background.default" }}>
+                  <Stack spacing={1.25}>
+                    <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 1 }}>
+                      <Box sx={{ minWidth: 0, overflowWrap: "anywhere" }}>
+                        <Typography fontWeight={700}>{farmer.farmerName}</Typography>
+                        <Typography variant="caption" color="text.secondary">Code: {farmer.farmerCode} · ID: {farmer.id}</Typography>
+                      </Box>
+                      <Chip size="small" label={farmer.active ? "Active" : "Inactive"} color={farmer.active ? "success" : "error"} sx={{ flexShrink: 0 }} />
+                    </Box>
+                    <Typography variant="body2" sx={{ overflowWrap: "anywhere" }}>Mobile: {farmer.mobileNumber || "—"}</Typography>
+                    <Typography variant="body2" sx={{ overflowWrap: "anywhere" }}>Village: {farmer.village || "—"}</Typography>
+                    <Divider />
+                    <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+                      <Typography variant="body2">Farmer active</Typography>
+                      <Switch checked={farmer.active === true} disabled={updatingId === farmer.id} onChange={() => updateFarmerStatus(farmer)} color="success" slotProps={{ input: { "aria-label": `Change status for ${farmer.farmerName}` } }} />
+                    </Box>
+                    <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 1 }}>
+                      {accountStatus[farmer.id] === undefined ? <CircularProgress size={20} /> : accountStatus[farmer.id] === "error" ? (
+                        <Button size="small" color="warning" onClick={() => setAccountRefresh(v => v + 1)}>Retry Status</Button>
+                      ) : accountStatus[farmer.id] === true ? (
+                        <><Chip label="Account Created" color="success" size="small" variant="outlined" /><Button size="small" color="warning" variant="outlined" startIcon={<KeyIcon />} disabled={!farmer.active} onClick={() => openAccountDialog(farmer, true)}>Reset</Button></>
+                      ) : (
+                        <Button size="small" variant="outlined" startIcon={<PersonAddIcon />} disabled={!farmer.active} onClick={() => openAccountDialog(farmer, false)}>Create Account</Button>
+                      )}
+                    </Box>
+                    <Divider />
+                    <Box sx={{ display: "flex", justifyContent: "space-between", gap: 0.5, flexWrap: "wrap" }}>
+                      <Button size="small" color="info" startIcon={<VisibilityIcon />} onClick={() => viewFarmerProfile(farmer)} sx={{ minHeight: 44 }}>View</Button>
+                      <Button size="small" startIcon={<EditIcon />} onClick={() => editFarmer(farmer)} sx={{ minHeight: 44 }}>Edit</Button>
+                      <Button size="small" color="error" startIcon={<DeleteIcon />} onClick={() => deleteFarmer(farmer.id)} sx={{ minHeight: 44 }}>Delete</Button>
+                    </Box>
+                  </Stack>
+                </Paper>
+              ))}
+              {mobilePageCount > 1 && <Pagination count={mobilePageCount} page={currentMobilePage} onChange={(_, page) => setMobilePage(page)} size="small" siblingCount={0} sx={{ alignSelf: "center" }} />}
+            </Stack>
+          ) : (
+            <Box sx={{ height: 480, width: "100%", minWidth: 0 }}>
+              <DataGrid rows={filteredFarmers} columns={columns} getRowId={(row) => row.id} pageSizeOptions={[5, 10, 20]} initialState={{ pagination: { paginationModel: { pageSize: 5 } } }} />
+            </Box>
+          )}
         </Paper>
 
         {/* Add / Edit Farmer Dialog */}
         <Dialog
           open={open}
+          fullScreen={isMobile}
           onClose={() => { if (!savingFarmer) handleClose(); }}
           fullWidth
           maxWidth="sm"
@@ -775,7 +784,7 @@ export default function Farmers() {
                 value={newFarmer.mobileNumber}
                 error={!!errors.mobileNumber}
                 helperText={errors.mobileNumber || "Enter a 10-digit mobile number"}
-                inputProps={{ inputMode: "numeric" }}
+                slotProps={{ htmlInput: { inputMode: "numeric" } }}
                 onChange={(e) =>
                   setNewFarmer({
                     ...newFarmer,
@@ -828,7 +837,7 @@ export default function Farmers() {
         </Dialog>
 
         {/* Farmer Login Account Dialog */}
-        <Dialog open={accountOpen} onClose={closeAccountDialog} fullWidth maxWidth="sm">
+        <Dialog fullScreen={isMobile} open={accountOpen} onClose={closeAccountDialog} fullWidth maxWidth="sm">
           <DialogTitle sx={{ fontWeight: "bold" }}>
             {resetMode ? "Reset Farmer Password" : "Create Farmer Login Account"}
           </DialogTitle>
@@ -840,22 +849,22 @@ export default function Farmers() {
                   : "The farmer can log in using their registered mobile number and password."}
               </Alert>
               <TextField label="Farmer Name" value={accountFarmer?.farmerName || ""}
-                fullWidth InputProps={{ readOnly: true }} />
+                fullWidth slotProps={{ input: { readOnly: true } }} />
               <TextField label="Registered Mobile Number" value={accountFarmer?.mobileNumber || ""}
-                fullWidth InputProps={{ readOnly: true }}
+                fullWidth slotProps={{ input: { readOnly: true } }}
                 helperText={resetMode ? "Registered contact number" : "This will be the login username"} />
               <TextField label={resetMode ? "New Password" : "Set Password"}
                 type={showPassword ? "text" : "password"} value={password} fullWidth
                 disabled={accountLoading} autoComplete="new-password"
                 onChange={e => setPassword(e.target.value)} helperText="Minimum 8 characters"
-                InputProps={{ endAdornment: (
+                slotProps={{ input: { endAdornment: (
                   <InputAdornment position="end">
                     <IconButton aria-label={showPassword ? "Hide passwords" : "Show passwords"}
                       onClick={() => setShowPassword(v => !v)} edge="end" disabled={accountLoading}>
                       {showPassword ? <VisibilityOffIcon /> : <VisibilityIcon />}
                     </IconButton>
                   </InputAdornment>
-                ) }} />
+                ) }}} />
               <TextField label="Confirm Password" type={showPassword ? "text" : "password"}
                 value={confirmPassword} fullWidth disabled={accountLoading} autoComplete="new-password"
                 onChange={e => setConfirmPassword(e.target.value)}
@@ -877,6 +886,7 @@ export default function Farmers() {
         {/* Farmer Profile Dialog */}
         <Dialog
           open={profileOpen}
+          fullScreen={isMobile}
           onClose={closeProfile}
           fullWidth
           maxWidth="lg"
@@ -902,7 +912,7 @@ export default function Farmers() {
                 {/* Farmer Details */}
                 <Paper
                   variant="outlined"
-                  sx={{ p: 3, borderRadius: 3 }}
+                  sx={{ p: { xs: 1.5, md: 3 }, borderRadius: 3, minWidth: 0, overflowWrap: "anywhere" }}
                 >
                   <Typography variant="h5" fontWeight="bold">
                     {selectedFarmer.farmerName}
@@ -955,7 +965,7 @@ export default function Farmers() {
                 >
                   <Paper
                     variant="outlined"
-                    sx={{ p: 3, borderRadius: 3 }}
+                    sx={{ p: { xs: 1.5, md: 3 }, borderRadius: 3, minWidth: 0, overflowWrap: "anywhere" }}
                   >
                     <Typography color="text.secondary">
                       Total Milk Collected
@@ -973,7 +983,7 @@ export default function Farmers() {
 
                   <Paper
                     variant="outlined"
-                    sx={{ p: 3, borderRadius: 3 }}
+                    sx={{ p: { xs: 1.5, md: 3 }, borderRadius: 3, minWidth: 0, overflowWrap: "anywhere" }}
                   >
                     <Typography color="text.secondary">
                       Total Milk Amount
@@ -1004,8 +1014,8 @@ export default function Farmers() {
                     </Alert>
                   )}
 
-                  <TableContainer component={Paper} variant="outlined">
-                    <Table size="small">
+                  <TableContainer component={Paper} variant="outlined" sx={{ maxWidth: "100%", overflowX: "auto" }}>
+                    <Table size="small" sx={{ minWidth: 520 }}>
                       <TableHead>
                         <TableRow>
                           <TableCell><strong>Date</strong></TableCell>
@@ -1067,8 +1077,8 @@ export default function Farmers() {
                     </Alert>
                   )}
 
-                  <TableContainer component={Paper} variant="outlined">
-                    <Table size="small">
+                  <TableContainer component={Paper} variant="outlined" sx={{ maxWidth: "100%", overflowX: "auto" }}>
+                    <Table size="small" sx={{ minWidth: 520 }}>
                       <TableHead>
                         <TableRow>
                           <TableCell><strong>From Date</strong></TableCell>

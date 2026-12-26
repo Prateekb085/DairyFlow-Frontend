@@ -14,8 +14,11 @@ export default function FarmerLayout({ children }) {
     <Box
       sx={{
         display: "flex",
-        minHeight: "100vh",
+        width: "100%",
+        minWidth: 0,
+        minHeight: "100dvh",
         bgcolor: "background.default",
+        color: "text.primary",
       }}
     >
       <FarmerSidebar
@@ -30,17 +33,42 @@ export default function FarmerLayout({ children }) {
       <Box
         component="main"
         sx={{
-          flexGrow: 1,
+          flex: 1,
           minWidth: 0,
+
+          width: {
+            xs: "100%",
+            md: `calc(100% - ${FARMER_DRAWER_WIDTH}px)`,
+          },
+
           ml: {
             xs: 0,
             md: `${FARMER_DRAWER_WIDTH}px`,
           },
-          mt: "72px",
-          p: {
-            xs: 2,
-            sm: 3,
+
+          mt: {
+            xs: "64px",
+            md: "72px",
+          },
+
+          px: {
+            xs: 1.5,
+            sm: 2.5,
             lg: 4,
+          },
+
+          pt: {
+            xs: 2,
+            md: 3,
+          },
+
+          pb: "calc(24px + env(safe-area-inset-bottom, 0px))",
+
+          boxSizing: "border-box",
+
+          "& > *": {
+            minWidth: 0,
+            maxWidth: "100%",
           },
         }}
       >

@@ -1,4 +1,5 @@
-import { Grid, Typography } from "@mui/material";
+
+import { Box, Grid, Typography } from "@mui/material";
 import DashboardLayout from "../../components/layout/DashboardLayout";
 import StatCard from "./StatCard";
 
@@ -15,8 +16,6 @@ import { useEffect, useState } from "react";
 import api from "../../services/api";
 
 export default function Dashboard() {
-
-  // Dashboard State
   const [dashboard, setDashboard] = useState({
     todayMilkCollection: 0,
     todayRevenue: 0,
@@ -38,59 +37,127 @@ export default function Dashboard() {
 
   return (
     <DashboardLayout>
-      <Typography variant="h4" fontWeight="bold" sx={{ mb: 4 }}>
-        Welcome Back 👋
-      </Typography>
+      <Box
+        sx={{
+          width: "100%",
+          minWidth: 0,
+          boxSizing: "border-box",
+        }}
+      >
+        {/* Welcome Heading */}
 
-      <Grid container spacing={3}>
-        <Grid size={{ xs: 12, sm: 6, lg: 3 }}>
-          <StatCard
-            title="Today's Collection"
-            value={`${dashboard.todayMilkCollection} L`}
-            color="#2563EB"
-            icon={<OpacityIcon />}
-          />
+        <Typography
+          variant="h4"
+          fontWeight={700}
+          sx={{
+            fontSize: {
+              xs: "1.5rem",
+              sm: "1.8rem",
+              md: "2.125rem",
+            },
+            mb: {
+              xs: 2,
+              sm: 3,
+              md: 4,
+            },
+          }}
+        >
+          Welcome Back 👋
+        </Typography>
+
+        {/* Dashboard Summary Cards */}
+
+        <Grid
+          container
+          spacing={{
+            xs: 1.5,
+            sm: 2,
+            md: 3,
+          }}
+        >
+          <Grid size={{ xs: 6, sm: 6, lg: 3 }} sx={{ minWidth: 0 }}>
+            <StatCard
+              title="Today's Collection"
+              value={`${dashboard.todayMilkCollection} L`}
+              color="#2563EB"
+              icon={<OpacityIcon />}
+            />
+          </Grid>
+
+          <Grid size={{ xs: 6, sm: 6, lg: 3 }} sx={{ minWidth: 0 }}>
+            <StatCard
+              title="Revenue"
+              value={`₹${dashboard.todayRevenue}`}
+              color="#10B981"
+              icon={<CurrencyRupeeIcon />}
+            />
+          </Grid>
+
+          <Grid size={{ xs: 6, sm: 6, lg: 3 }} sx={{ minWidth: 0 }}>
+            <StatCard
+              title="Farmers"
+              value={dashboard.totalFarmers}
+              color="#F59E0B"
+              icon={<PeopleIcon />}
+            />
+          </Grid>
+
+          <Grid size={{ xs: 6, sm: 6, lg: 3 }} sx={{ minWidth: 0 }}>
+            <StatCard
+              title="Pending Payments"
+              value={dashboard.pendingPayments}
+              color="#EF4444"
+              icon={<PaymentsIcon />}
+            />
+          </Grid>
         </Grid>
 
-        <Grid size={{ xs: 12, sm: 6, lg: 3 }}>
-          <StatCard
-            title="Revenue"
-            value={`₹${dashboard.todayRevenue}`}
-            color="#10B981"
-            icon={<CurrencyRupeeIcon />}
-          />
+        {/* Dashboard Charts */}
+
+        <Grid
+          container
+          spacing={{
+            xs: 1.5,
+            sm: 2,
+            md: 3,
+          }}
+          sx={{
+            mt: {
+              xs: 2,
+              md: 3,
+            },
+          }}
+        >
+          <Grid
+            size={{ xs: 12, lg: 6 }}
+            sx={{ minWidth: 0 }}
+          >
+            <RevenueChart />
+          </Grid>
+
+          <Grid
+            size={{ xs: 12, lg: 6 }}
+            sx={{ minWidth: 0 }}
+          >
+            <MilkChart />
+          </Grid>
         </Grid>
 
-        <Grid size={{ xs: 12, sm: 6, lg: 3 }}>
-          <StatCard
-            title="Farmers"
-            value={dashboard.totalFarmers}
-            color="#F59E0B"
-            icon={<PeopleIcon />}
-          />
-        </Grid>
+        {/* Recent Activity */}
 
-        <Grid size={{ xs: 12, sm: 6, lg: 3 }}>
-          <StatCard
-            title="Pending Payments"
-            value={dashboard.pendingPayments}
-            color="#EF4444"
-            icon={<PaymentsIcon />}
-          />
-        </Grid>
-      </Grid>
-
-      <Grid container spacing={3} sx={{ mt: 2 }}>
-        <Grid size={{ xs: 12, lg: 6 }}>
-          <RevenueChart />
-        </Grid>
-
-        <Grid size={{ xs: 12, lg: 6 }}>
-          <MilkChart />
-        </Grid>
-      </Grid>
-
-      <RecentActivity />
+        <Box
+          sx={{
+            mt: {
+              xs: 2,
+              md: 3,
+            },
+            width: "100%",
+            minWidth: 0,
+          }}
+        >
+          <RecentActivity />
+        </Box>
+      </Box>
     </DashboardLayout>
   );
 }

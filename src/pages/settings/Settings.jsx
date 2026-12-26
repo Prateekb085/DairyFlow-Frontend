@@ -1,12 +1,11 @@
 
-import { useState } from "react";
+import { useState, useRef } from "react";
 
 import {
   Box,
   Card,
   CardContent,
   Typography,
-  Grid,
   Button,
   Dialog,
   DialogTitle,
@@ -19,6 +18,11 @@ import {
   InputAdornment,
   FormControlLabel,
   Switch,
+  Stack,
+  Chip,
+  Divider,
+  useTheme,
+  useMediaQuery,
 } from "@mui/material";
 
 import PeopleIcon from "@mui/icons-material/People";
@@ -28,975 +32,1348 @@ import AccountBalanceOutlinedIcon from "@mui/icons-material/AccountBalanceOutlin
 import NotificationsOutlinedIcon from "@mui/icons-material/NotificationsOutlined";
 import Visibility from "@mui/icons-material/Visibility";
 import VisibilityOff from "@mui/icons-material/VisibilityOff";
+import CloseIcon from "@mui/icons-material/Close";
+import ChevronRightIcon from "@mui/icons-material/ChevronRight";
 
 import DashboardLayout from "../../components/layout/DashboardLayout";
 import api from "../../services/api";
 
-// SETTINGS ITEMS
+// Settings Items
 
 const settingsItems = [
   {
+    id: "profile",
     title: "Admin Profile",
     description: "Manage your name, email and contact information.",
     icon: <PeopleIcon />,
+    color: "primary",
   },
   {
+    id: "dairy",
     title: "Dairy Information",
     description: "Manage dairy name, address and contact details.",
     icon: <BusinessOutlinedIcon />,
+    color: "success",
   },
   {
+    id: "security",
     title: "Security",
     description: "Change password and manage account security.",
     icon: <LockOutlinedIcon />,
+    color: "warning",
   },
   {
+    id: "payment",
     title: "Payment Configuration",
-    description: "Configure direct UPI payments and payment verification.",
+    description: "Manage UPI preferences and payment instructions.",
     icon: <AccountBalanceOutlinedIcon />,
+    color: "secondary",
   },
   {
+    id: "notifications",
     title: "Notifications",
     description: "Manage payment and milk collection notifications.",
     icon: <NotificationsOutlinedIcon />,
+    color: "info",
+    disabled: true,
   },
 ];
 
+const initialProfile = {
+  username: "",
+  fullName: "",
+  email: "",
+  phone: "",
+};
+
+const initialDairy = {
+  dairyName: "",
+  address: "",
+  phone: "",
+  email: "",
+};
+
+const initialPasswords = {
+  currentPassword: "",
+  newPassword: "",
+  confirmPassword: "",
+};
+
+const initialPayment = {
+  paymentMethod: "UPI",
+  upiEnabled: true,
+  requireUtr: true,
+  paymentInstructions: "",
+};
+
+const initialVisibility = {
+  currentPassword: false,
+  newPassword: false,
+  confirmPassword: false,
+};
+
+const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+const phoneRegex = /^\d{10}$/;
+
+const getError = (error, fallback) =>
+  error.response?.data?.message || fallback;
+
+// Settings Card
+
+function SettingsCard({ item, onClick }) {
+  return (
+    <Card
+      variant="outlined"
+      sx={{
+        width: "100%",
+        minWidth: 0,
+        height: "100%",
+        borderRadius: { xs: "16px", md: "20px" },
+        bgcolor: "background.paper",
+        backgroundImage: "none",
+        borderColor: "divider",
+        transition: "all 0.2s ease",
+
+        "@media (hover: hover)": {
+          "&:hover": {
+            borderColor: `${item.color}.main`,
+            boxShadow: 3,
+          },
+        },
+      }}
+    >
+      <CardContent
+        sx={{
+          p: { xs: 1.75, md: 3 },
+          height: "100%",
+          boxSizing: "border-box",
+          display: "flex",
+          flexDirection: "column",
+
+          "&:last-child": {
+            pb: { xs: 1.75, md: 3 },
+          },
+        }}
+      >
+        <Stack
+          direction={{ xs: "row", sm: "column" }}
+          alignItems={{ xs: "flex-start", sm: "stretch" }}
+          spacing={2}
+          sx={{ flex: 1 }}
+        >
+          <Box
+            sx={{
+              width: { xs: 44, md: 56 },
+              height: { xs: 44, md: 56 },
+              flexShrink: 0,
+              borderRadius: "14px",
+              bgcolor: `${item.color}.main`,
+              color: `${item.color}.contrastText`,
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+
+              "& .MuiSvgIcon-root": {
+                fontSize: { xs: 23, md: 30 },
+              },
+            }}
+          >
+            {item.icon}
+          </Box>
+
+          <Box sx={{ flex: 1, minWidth: 0 }}>
+            <Typography
+              fontWeight={700}
+              color="text.primary"
+              sx={{
+                fontSize: {
+                  xs: "1rem",
+                  md: "1.2rem",
+                },
+                mb: 0.75,
+              }}
+            >
+              {item.title}
+            </Typography>
+
+            <Typography
+              color="text.secondary"
+              sx={{
+                fontSize: {
+                  xs: "0.8rem",
+                  md: "0.875rem",
+                },
+                lineHeight: 1.6,
+                overflowWrap: "anywhere",
+              }}
+            >
+              {item.description}
+            </Typography>
+          </Box>
+        </Stack>
+
+        <Box
+          sx={{
+            mt: 2,
+            display: "flex",
+            justifyContent: {
+              xs: "flex-end",
+              sm: "flex-start",
+            },
+          }}
+        >
+          {item.disabled ? (
+            <Chip
+              label="Coming Soon"
+              size="small"
+              variant="outlined"
+            />
+          ) : (
+            <Button
+              variant="outlined"
+              color={item.color}
+              onClick={onClick}
+              endIcon={<ChevronRightIcon />}
+              sx={{
+                minHeight: 40,
+                px: 2,
+                borderRadius: "10px",
+                textTransform: "none",
+                fontWeight: 600,
+              }}
+            >
+              Configure
+            </Button>
+          )}
+        </Box>
+      </CardContent>
+    </Card>
+  );
+}
+
+// Responsive Settings Dialog
+
+function SettingsDialog({
+  open,
+  title,
+  onClose,
+  onSave,
+  loading,
+  saving,
+  error,
+  message,
+  saveLabel = "Save Changes",
+  saveDisabled = false,
+  children,
+}) {
+  const theme = useTheme();
+
+  const isMobile = useMediaQuery(
+    theme.breakpoints.down("sm")
+  );
+
+  return (
+    <Dialog
+      open={open}
+      onClose={() => {
+        if (!saving) onClose();
+      }}
+      fullScreen={isMobile}
+      fullWidth
+      maxWidth="sm"
+      disableEscapeKeyDown={saving}
+      slotProps={{
+        paper: {
+          sx: {
+            borderRadius: {
+              xs: 0,
+              sm: "20px",
+            },
+            bgcolor: "background.paper",
+            backgroundImage: "none",
+          },
+        },
+      }}
+    >
+      <DialogTitle
+        sx={{
+          px: { xs: 2, md: 3 },
+          py: 2,
+          borderBottom: 1,
+          borderColor: "divider",
+        }}
+      >
+        <Stack
+          direction="row"
+          justifyContent="space-between"
+          alignItems="center"
+          gap={1}
+        >
+          <Typography
+            fontWeight={700}
+            sx={{
+              fontSize: {
+                xs: "1.15rem",
+                md: "1.35rem",
+              },
+            }}
+          >
+            {title}
+          </Typography>
+
+          <IconButton
+            onClick={onClose}
+            disabled={saving}
+            aria-label="Close dialog"
+          >
+            <CloseIcon />
+          </IconButton>
+        </Stack>
+      </DialogTitle>
+
+      <DialogContent
+        sx={{
+          px: { xs: 2, md: 3 },
+          py: 3,
+        }}
+      >
+        {loading ? (
+          <Stack
+            alignItems="center"
+            justifyContent="center"
+            spacing={2}
+            sx={{ py: 6 }}
+          >
+            <CircularProgress size={32} />
+
+            <Typography color="text.secondary">
+              Loading information...
+            </Typography>
+          </Stack>
+        ) : (
+          <Stack
+            spacing={2.5}
+            sx={{ pt: 1 }}
+          >
+            {error && (
+              <Alert severity="error">
+                {error}
+              </Alert>
+            )}
+
+            {message && (
+              <Alert severity="success">
+                {message}
+              </Alert>
+            )}
+
+            <Box
+              component="fieldset"
+              disabled={saving}
+              sx={{
+                border: 0,
+                p: 0,
+                m: 0,
+                minWidth: 0,
+              }}
+            >
+              <Stack spacing={2.5}>
+                {children}
+              </Stack>
+            </Box>
+          </Stack>
+        )}
+      </DialogContent>
+
+      <DialogActions
+        sx={{
+          p: { xs: 2, md: 3 },
+          pb: {
+            xs: "calc(16px + env(safe-area-inset-bottom, 0px))",
+            md: 3,
+          },
+          borderTop: 1,
+          borderColor: "divider",
+          bgcolor: "background.paper",
+          gap: 1,
+
+          "& > :not(style) ~ :not(style)": {
+            ml: 0,
+          },
+        }}
+      >
+        <Button
+          variant="outlined"
+          color="inherit"
+          onClick={onClose}
+          disabled={saving}
+          sx={{
+            flex: { xs: 1, sm: "none" },
+            minHeight: 46,
+            borderRadius: "10px",
+            textTransform: "none",
+          }}
+        >
+          Close
+        </Button>
+
+        <Button
+          variant="contained"
+          onClick={onSave}
+          disabled={
+            loading ||
+            saving ||
+            saveDisabled
+          }
+          sx={{
+            flex: { xs: 2, sm: "none" },
+            minHeight: 46,
+            px: 3,
+            borderRadius: "10px",
+            textTransform: "none",
+          }}
+        >
+          {saving ? (
+            <CircularProgress
+              size={22}
+              color="inherit"
+            />
+          ) : (
+            saveLabel
+          )}
+        </Button>
+      </DialogActions>
+    </Dialog>
+  );
+}
+
+// Password Field
+
+function PasswordField({
+  label,
+  name,
+  value,
+  onChange,
+  visible,
+  onToggle,
+  autoComplete,
+  helperText,
+}) {
+  return (
+    <TextField
+      label={label}
+      name={name}
+      value={value}
+      onChange={onChange}
+      type={visible ? "text" : "password"}
+      autoComplete={autoComplete}
+      helperText={helperText}
+      fullWidth
+      required
+      slotProps={{
+        input: {
+          endAdornment: (
+            <InputAdornment position="end">
+              <IconButton
+                onClick={onToggle}
+                onMouseDown={(event) =>
+                  event.preventDefault()
+                }
+                edge="end"
+                aria-label={
+                  visible
+                    ? `Hide ${label}`
+                    : `Show ${label}`
+                }
+              >
+                {visible ? (
+                  <VisibilityOff />
+                ) : (
+                  <Visibility />
+                )}
+              </IconButton>
+            </InputAdornment>
+          ),
+        },
+      }}
+    />
+  );
+}
+
+// Main Settings Component
+
 export default function Settings() {
+  const [activeDialog, setActiveDialog] =
+    useState(null);
 
-  // ================= ADMIN PROFILE STATE =================
+  const [profile, setProfile] =
+    useState(initialProfile);
 
-  const [open, setOpen] = useState(false);
+  const [dairy, setDairy] =
+    useState(initialDairy);
 
-  const [profile, setProfile] = useState({
-    username: "",
-    fullName: "",
-    email: "",
-    phone: "",
-  });
+  const [passwords, setPasswords] =
+    useState(initialPasswords);
 
-  // ================= DAIRY INFORMATION STATE =================
+  const [paymentConfig, setPaymentConfig] =
+    useState(initialPayment);
 
-  const [dairyOpen, setDairyOpen] = useState(false);
-
-  const [dairy, setDairy] = useState({
-    dairyName: "",
-    address: "",
-    phone: "",
-    email: "",
-  });
-
-  // COMMON PROFILE AND DAIRY STATES
+  const [showPasswords, setShowPasswords] =
+    useState(initialVisibility);
 
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [loaded, setLoaded] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
 
-  // ================= SECURITY STATE =================
+  const [passwordChanged, setPasswordChanged] =
+    useState(false);
 
-  const [securityOpen, setSecurityOpen] = useState(false);
+  const requestId = useRef(0);
+  const saveLock = useRef(false);
 
-  const [passwords, setPasswords] = useState({
-    currentPassword: "",
-    newPassword: "",
-    confirmPassword: "",
+  // Normalize API Responses
+
+  const normalizeProfile = (data) => ({
+    username: data?.username || "",
+    fullName: data?.fullName || "",
+    email: data?.email || "",
+    phone: data?.phone || "",
   });
 
-  const [passwordSaving, setPasswordSaving] = useState(false);
-  const [passwordMessage, setPasswordMessage] = useState("");
-  const [passwordError, setPasswordError] = useState("");
-
-  const [showPasswords, setShowPasswords] = useState({
-    current: false,
-    new: false,
-    confirm: false,
+  const normalizeDairy = (data) => ({
+    dairyName: data?.dairyName || "",
+    address: data?.address || "",
+    phone: data?.phone || "",
+    email: data?.email || "",
   });
 
-  // ================= PAYMENT CONFIGURATION STATE =================
-
-  const [paymentOpen, setPaymentOpen] = useState(false);
-
-  const [paymentConfig, setPaymentConfig] = useState({
-    paymentMethod: "UPI",
-    upiEnabled: true,
-    requireUtr: true,
+  const normalizePayment = (data) => ({
+    paymentMethod: data?.paymentMethod || "UPI",
+    upiEnabled: data?.upiEnabled ?? true,
+    requireUtr: data?.requireUtr ?? true,
     paymentInstructions:
-      "Verify the UPI transaction and reference number before marking payment as paid.",
+      data?.paymentInstructions || "",
   });
 
-  const [paymentLoading, setPaymentLoading] = useState(false);
-  const [paymentSaving, setPaymentSaving] = useState(false);
-  const [paymentMessage, setPaymentMessage] = useState("");
-  const [paymentError, setPaymentError] = useState("");
+  // Open Settings Dialog
 
-  // ================= ADMIN PROFILE =================
+  const handleOpen = async (type) => {
+    if (saveLock.current) return;
 
-  const handleOpenProfile = async () => {
-    setOpen(true);
-    setLoading(true);
+    const id = ++requestId.current;
+
+    setActiveDialog(type);
     setMessage("");
     setError("");
+    setLoaded(false);
+    setLoading(type !== "security");
+
+    if (type === "security") {
+      setPasswords({ ...initialPasswords });
+      setShowPasswords({ ...initialVisibility });
+      setPasswordChanged(false);
+      setLoaded(true);
+      return;
+    }
 
     try {
-      const response = await api.get("/admin/profile");
+      if (type === "profile") {
+        setProfile({ ...initialProfile });
 
-      setProfile({
-        username: response.data.username || "",
-        fullName: response.data.fullName || "",
-        email: response.data.email || "",
-        phone: response.data.phone || "",
-      });
+        const response = await api.get(
+          "/admin/profile"
+        );
 
+        if (id !== requestId.current) return;
+
+        setProfile(
+          normalizeProfile(response.data)
+        );
+      }
+
+      if (type === "dairy") {
+        setDairy({ ...initialDairy });
+
+        const response = await api.get(
+          "/admin/dairy"
+        );
+
+        if (id !== requestId.current) return;
+
+        setDairy(
+          normalizeDairy(response.data)
+        );
+      }
+
+      if (type === "payment") {
+        setPaymentConfig({ ...initialPayment });
+
+        const response = await api.get(
+          "/admin/payment-config"
+        );
+
+        if (id !== requestId.current) return;
+
+        setPaymentConfig(
+          normalizePayment(response.data)
+        );
+      }
+
+      if (id === requestId.current) {
+        setLoaded(true);
+      }
     } catch (err) {
+      if (id !== requestId.current) return;
+
       setError(
-        err.response?.data?.message ||
-        "Unable to load admin profile."
+        getError(
+          err,
+          "Unable to load settings. Close and try again."
+        )
       );
     } finally {
-      setLoading(false);
+      if (id === requestId.current) {
+        setLoading(false);
+      }
     }
   };
 
-  const handleProfileChange = (event) => {
-    const { name, value } = event.target;
+  // Close Settings Dialog
 
-    setProfile((previous) => ({
+  const handleClose = () => {
+    if (saveLock.current) return;
+
+    requestId.current += 1;
+
+    setActiveDialog(null);
+    setLoading(false);
+    setLoaded(false);
+    setError("");
+    setMessage("");
+    setPasswords({ ...initialPasswords });
+    setShowPasswords({ ...initialVisibility });
+  };
+
+  // Handle Input Changes
+
+  const handleChange = (setter) => (event) => {
+    const {
+      name,
+      value,
+      checked,
+      type,
+    } = event.target;
+
+    setter((previous) => ({
       ...previous,
-      [name]: value,
+      [name]:
+        type === "checkbox"
+          ? checked
+          : value,
     }));
-  };
 
-  const handleSaveProfile = async () => {
     setError("");
     setMessage("");
-
-    if (!profile.fullName.trim()) {
-      setError("Full name is required.");
-      return;
-    }
-
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(profile.email)) {
-      setError("Please enter a valid email address.");
-      return;
-    }
-
-    if (!/^\d{10}$/.test(profile.phone)) {
-      setError("Please enter a valid 10-digit mobile number.");
-      return;
-    }
-
-    setSaving(true);
-
-    try {
-      const response = await api.put("/admin/profile", {
-        fullName: profile.fullName.trim(),
-        email: profile.email.trim(),
-        phone: profile.phone.trim(),
-      });
-
-      setProfile(response.data);
-      setMessage("Admin profile updated successfully!");
-
-    } catch (err) {
-      setError(
-        err.response?.data?.message ||
-        "Unable to update admin profile."
-      );
-    } finally {
-      setSaving(false);
-    }
   };
 
-  // ================= DAIRY INFORMATION =================
-
-  const handleOpenDairy = async () => {
-    setDairyOpen(true);
-    setLoading(true);
-    setMessage("");
-    setError("");
-
-    try {
-      const response = await api.get("/admin/dairy");
-
-      setDairy({
-        dairyName: response.data?.dairyName || "",
-        address: response.data?.address || "",
-        phone: response.data?.phone || "",
-        email: response.data?.email || "",
-      });
-
-    } catch (err) {
-      setError(
-        err.response?.data?.message ||
-        "Unable to load dairy information."
-      );
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleDairyChange = (event) => {
-    const { name, value } = event.target;
-
-    setDairy((previous) => ({
-      ...previous,
-      [name]: value,
-    }));
-  };
-
-  const handleSaveDairy = async () => {
-    setError("");
-    setMessage("");
-
-    if (!dairy.dairyName.trim()) {
-      setError("Dairy name is required.");
-      return;
-    }
-
-    if (!dairy.address.trim()) {
-      setError("Dairy address is required.");
-      return;
-    }
-
-    if (!/^\d{10}$/.test(dairy.phone)) {
-      setError("Please enter a valid 10-digit mobile number.");
-      return;
-    }
-
-    if (
-      dairy.email.trim() &&
-      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(dairy.email)
-    ) {
-      setError("Please enter a valid email address.");
-      return;
-    }
-
-    setSaving(true);
-
-    try {
-      const response = await api.put("/admin/dairy", {
-        dairyName: dairy.dairyName.trim(),
-        address: dairy.address.trim(),
-        phone: dairy.phone.trim(),
-        email: dairy.email.trim(),
-      });
-
-      setDairy(response.data);
-      setMessage("Dairy information saved successfully!");
-
-    } catch (err) {
-      setError(
-        err.response?.data?.message ||
-        "Unable to save dairy information."
-      );
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  // ================= SECURITY / CHANGE PASSWORD =================
-
-  const handleOpenSecurity = () => {
-    setPasswords({
-      currentPassword: "",
-      newPassword: "",
-      confirmPassword: "",
-    });
-
-    setPasswordError("");
-    setPasswordMessage("");
-
-    setShowPasswords({
-      current: false,
-      new: false,
-      confirm: false,
-    });
-
-    setSecurityOpen(true);
-  };
-
-  const handlePasswordChange = (event) => {
-    const { name, value } = event.target;
-
-    setPasswords((previous) => ({
-      ...previous,
-      [name]: value,
-    }));
-  };
-
-  const handleTogglePassword = (field) => {
+  const togglePassword = (field) => {
     setShowPasswords((previous) => ({
       ...previous,
       [field]: !previous[field],
     }));
   };
 
-  const handleChangePassword = async () => {
-    setPasswordError("");
-    setPasswordMessage("");
+  // Admin Profile Validation
 
-    if (!passwords.currentPassword.trim()) {
-      setPasswordError("Current password is required.");
-      return;
+  const validateProfile = () => {
+    if (!profile.fullName.trim()) {
+      return "Full name is required.";
     }
 
-    if (!passwords.newPassword) {
-      setPasswordError("New password is required.");
-      return;
+    if (!emailRegex.test(profile.email.trim())) {
+      return "Please enter a valid email address.";
+    }
+
+    if (!phoneRegex.test(profile.phone.trim())) {
+      return "Please enter a valid 10-digit mobile number.";
+    }
+
+    return "";
+  };
+
+  // Dairy Information Validation
+
+  const validateDairy = () => {
+    if (!dairy.dairyName.trim()) {
+      return "Dairy name is required.";
+    }
+
+    if (!dairy.address.trim()) {
+      return "Dairy address is required.";
+    }
+
+    if (!phoneRegex.test(dairy.phone.trim())) {
+      return "Please enter a valid 10-digit mobile number.";
+    }
+
+    if (
+      dairy.email.trim() &&
+      !emailRegex.test(dairy.email.trim())
+    ) {
+      return "Please enter a valid email address.";
+    }
+
+    return "";
+  };
+
+  // Password Validation
+
+  const validatePassword = () => {
+    if (!passwords.currentPassword.trim()) {
+      return "Current password is required.";
     }
 
     if (passwords.newPassword.length < 8) {
-      setPasswordError("New password must contain at least 8 characters.");
+      return "New password must contain at least 8 characters.";
+    }
+
+    if (
+      new TextEncoder().encode(
+        passwords.newPassword
+      ).length > 72
+    ) {
+      return "New password must not exceed 72 bytes.";
+    }
+
+    if (
+      passwords.newPassword !==
+      passwords.confirmPassword
+    ) {
+      return "New password and confirm password do not match.";
+    }
+
+    if (
+      passwords.currentPassword ===
+      passwords.newPassword
+    ) {
+      return "New password must be different from current password.";
+    }
+
+    return "";
+  };
+
+  // Save Settings
+
+  const handleSave = async () => {
+    if (
+      saveLock.current ||
+      loading ||
+      !loaded ||
+      (activeDialog === "security" && passwordChanged)
+    ) {
       return;
     }
 
-    if (passwords.newPassword !== passwords.confirmPassword) {
-      setPasswordError("New password and confirm password do not match.");
+    setError("");
+    setMessage("");
+
+    let validationError = "";
+
+    if (activeDialog === "profile") {
+      validationError = validateProfile();
+    }
+
+    if (activeDialog === "dairy") {
+      validationError = validateDairy();
+    }
+
+    if (activeDialog === "security") {
+      validationError = validatePassword();
+    }
+
+    if (activeDialog === "payment") {
+      if (
+        paymentConfig.paymentInstructions.length > 1000
+      ) {
+        validationError =
+          "Payment instructions must not exceed 1000 characters.";
+      }
+    }
+
+    if (validationError) {
+      setError(validationError);
       return;
     }
 
-    if (passwords.currentPassword === passwords.newPassword) {
-      setPasswordError("New password must be different from current password.");
-      return;
-    }
-
-    setPasswordSaving(true);
+    saveLock.current = true;
+    setSaving(true);
 
     try {
-      const response = await api.put("/auth/change-password", {
-        currentPassword: passwords.currentPassword,
-        newPassword: passwords.newPassword,
-      });
+      // Update Admin Profile
 
-      setPasswordMessage(
-        typeof response.data === "string"
-          ? response.data
-          : response.data?.message || "Password changed successfully!"
-      );
+      if (activeDialog === "profile") {
+        const response = await api.put(
+          "/admin/profile",
+          {
+            fullName: profile.fullName.trim(),
+            email: profile.email.trim(),
+            phone: profile.phone.trim(),
+          }
+        );
 
-      setPasswords({
-        currentPassword: "",
-        newPassword: "",
-        confirmPassword: "",
-      });
+        setProfile(
+          normalizeProfile(response.data)
+        );
 
+        setMessage(
+          "Admin profile updated successfully!"
+        );
+      }
+
+      // Update Dairy Information
+
+      if (activeDialog === "dairy") {
+        const response = await api.put(
+          "/admin/dairy",
+          {
+            dairyName: dairy.dairyName.trim(),
+            address: dairy.address.trim(),
+            phone: dairy.phone.trim(),
+            email: dairy.email.trim(),
+          }
+        );
+
+        setDairy(
+          normalizeDairy(response.data)
+        );
+
+        setMessage(
+          "Dairy information saved successfully!"
+        );
+      }
+
+      // Change Password
+
+      if (activeDialog === "security") {
+        const response = await api.put(
+          "/auth/change-password",
+          {
+            currentPassword:
+              passwords.currentPassword,
+            newPassword:
+              passwords.newPassword,
+          }
+        );
+
+        const responseMessage =
+          typeof response.data === "string"
+            ? response.data
+            : response.data?.message ||
+              "Password changed successfully!";
+
+        setMessage(responseMessage);
+
+        setPasswords({ ...initialPasswords });
+
+        setShowPasswords({
+          ...initialVisibility,
+        });
+
+        setPasswordChanged(true);
+      }
+
+      // Update Payment Configuration
+
+      if (activeDialog === "payment") {
+        const response = await api.put(
+          "/admin/payment-config",
+          paymentConfig
+        );
+
+        setPaymentConfig(
+          normalizePayment(response.data)
+        );
+
+        setMessage(
+          "Payment configuration updated successfully!"
+        );
+      }
     } catch (err) {
-      setPasswordError(
-        err.response?.data?.message ||
-        "Unable to change password. Please try again."
+      setError(
+        getError(
+          err,
+          "Unable to save changes. Please try again."
+        )
       );
     } finally {
-      setPasswordSaving(false);
+      saveLock.current = false;
+      setSaving(false);
     }
   };
 
-  // ================= PAYMENT CONFIGURATION =================
+  // Dialog Title
 
-  // LOAD PAYMENT CONFIGURATION
-
-  const handleOpenPayment = async () => {
-    setPaymentOpen(true);
-    setPaymentLoading(true);
-    setPaymentError("");
-    setPaymentMessage("");
-
-    try {
-      const response = await api.get("/admin/payment-config");
-
-      setPaymentConfig({
-        paymentMethod: response.data.paymentMethod || "UPI",
-        upiEnabled: response.data.upiEnabled ?? true,
-        requireUtr: response.data.requireUtr ?? true,
-        paymentInstructions:
-          response.data.paymentInstructions || "",
-      });
-
-    } catch (err) {
-      setPaymentError(
-        err.response?.data?.message ||
-        "Unable to load payment configuration."
-      );
-    } finally {
-      setPaymentLoading(false);
-    }
+  const dialogTitles = {
+    profile: "Admin Profile",
+    dairy: "Dairy Information",
+    security: "Change Password",
+    payment: "Payment Configuration",
   };
-
-  // HANDLE PAYMENT INPUT CHANGES
-
-  const handlePaymentChange = (event) => {
-    const { name, value, checked, type } = event.target;
-
-    setPaymentConfig((previous) => ({
-      ...previous,
-      [name]: type === "checkbox" ? checked : value,
-    }));
-  };
-
-  // SAVE PAYMENT CONFIGURATION
-
-  const handleSavePayment = async () => {
-    setPaymentError("");
-    setPaymentMessage("");
-
-    setPaymentSaving(true);
-
-    try {
-      const response = await api.put(
-        "/admin/payment-config",
-        paymentConfig
-      );
-
-      setPaymentConfig({
-        paymentMethod: response.data.paymentMethod || "UPI",
-        upiEnabled: response.data.upiEnabled ?? true,
-        requireUtr: response.data.requireUtr ?? true,
-        paymentInstructions:
-          response.data.paymentInstructions || "",
-      });
-
-      setPaymentMessage(
-        "Payment configuration updated successfully!"
-      );
-
-    } catch (err) {
-      setPaymentError(
-        err.response?.data?.message ||
-        "Unable to update payment configuration."
-      );
-    } finally {
-      setPaymentSaving(false);
-    }
-  };
-
-  // ================= SETTINGS PAGE =================
 
   return (
     <DashboardLayout>
-      <Box>
+      <Box
+        sx={{
+          width: "100%",
+          minWidth: 0,
+          boxSizing: "border-box",
+          pb: 3,
+        }}
+      >
+        {/* Page Heading */}
 
-        <Typography variant="h4" fontWeight={700} mb={1}>
-          Settings
-        </Typography>
+        <Box sx={{ mb: { xs: 2.5, md: 4 } }}>
+          <Typography
+            variant="h4"
+            fontWeight={700}
+            color="text.primary"
+            sx={{
+              fontSize: {
+                xs: "1.5rem",
+                md: "2.125rem",
+              },
+            }}
+          >
+            Settings
+          </Typography>
 
-        <Typography color="text.secondary" mb={4}>
-          Manage your DairyFlow application settings.
-        </Typography>
+          <Typography
+            color="text.secondary"
+            sx={{
+              mt: 0.75,
+              fontSize: {
+                xs: "0.85rem",
+                md: "1rem",
+              },
+            }}
+          >
+            Manage your DairyFlow application settings.
+          </Typography>
+        </Box>
 
-        {/* SETTINGS CARDS */}
+        {/* Responsive Settings Cards */}
 
-        <Grid container spacing={3}>
+        <Box
+          sx={{
+            display: "grid",
+            gridTemplateColumns: {
+              xs: "minmax(0, 1fr)",
+              sm: "repeat(2, minmax(0, 1fr))",
+              lg: "repeat(3, minmax(0, 1fr))",
+            },
+            gap: {
+              xs: 1.5,
+              sm: 2,
+              md: 3,
+            },
+            alignItems: "stretch",
+          }}
+        >
           {settingsItems.map((item) => (
+            <SettingsCard
+              key={item.id}
+              item={item}
+              onClick={() => handleOpen(item.id)}
+            />
+          ))}
+        </Box>
 
-            <Grid item xs={12} sm={6} md={4} key={item.title}>
+        {/* Application Information */}
 
-              <Card
+        <Card
+          variant="outlined"
+          sx={{
+            mt: { xs: 2.5, md: 4 },
+            borderRadius: "16px",
+            bgcolor: "background.paper",
+            backgroundImage: "none",
+          }}
+        >
+          <CardContent
+            sx={{
+              p: { xs: 2, md: 3 },
+              "&:last-child": {
+                pb: { xs: 2, md: 3 },
+              },
+            }}
+          >
+            <Stack
+              direction="row"
+              alignItems="center"
+              spacing={1.5}
+            >
+              <Box
                 sx={{
-                  height: "100%",
-                  borderRadius: 3,
-                  boxShadow: "0 2px 12px rgba(0,0,0,0.05)",
+                  width: 44,
+                  height: 44,
+                  borderRadius: "12px",
+                  bgcolor: "primary.main",
+                  color: "primary.contrastText",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  fontWeight: 800,
+                  flexShrink: 0,
                 }}
               >
+                DF
+              </Box>
 
-                <CardContent sx={{ p: 3 }}>
+              <Box sx={{ minWidth: 0 }}>
+                <Typography fontWeight={700}>
+                  DairyFlow
+                </Typography>
 
-                  <Box
-                    sx={{
-                      color: "#2563EB",
-                      mb: 2,
-                      "& svg": { fontSize: 35 },
-                    }}
-                  >
-                    {item.icon}
-                  </Box>
+                <Typography
+                  variant="caption"
+                  color="text.secondary"
+                >
+                  Village Milk Dairy Management System
+                </Typography>
+              </Box>
+            </Stack>
 
-                  <Typography variant="h6" fontWeight={700} mb={1}>
-                    {item.title}
-                  </Typography>
+            <Divider sx={{ my: 2 }} />
 
-                  <Typography color="text.secondary" mb={3}>
-                    {item.description}
-                  </Typography>
-
-                  <Button
-                    variant="outlined"
-                    size="small"
-                    disabled={
-                      item.title !== "Admin Profile" &&
-                      item.title !== "Dairy Information" &&
-                      item.title !== "Security" &&
-                      item.title !== "Payment Configuration"
-                    }
-                    onClick={() => {
-                      if (item.title === "Admin Profile") {
-                        handleOpenProfile();
-                      } else if (item.title === "Dairy Information") {
-                        handleOpenDairy();
-                      } else if (item.title === "Security") {
-                        handleOpenSecurity();
-                      } else if (item.title === "Payment Configuration") {
-                        handleOpenPayment();
-                      }
-                    }}
-                  >
-                    {item.title === "Admin Profile" ||
-                    item.title === "Dairy Information" ||
-                    item.title === "Security" ||
-                    item.title === "Payment Configuration"
-                      ? "Configure"
-                      : "Coming Soon"}
-                  </Button>
-
-                </CardContent>
-              </Card>
-
-            </Grid>
-          ))}
-        </Grid>
-
+            <Typography
+              variant="body2"
+              color="text.secondary"
+            >
+              Manage farmers, milk collections,
+              billing, payments and dairy operations
+              from a single application.
+            </Typography>
+          </CardContent>
+        </Card>
       </Box>
 
-      {/* ================= ADMIN PROFILE DIALOG ================= */}
+      {/* Common Settings Dialog */}
 
-      <Dialog
-        open={open}
-        onClose={() => !saving && setOpen(false)}
-        fullWidth
-        maxWidth="sm"
+      <SettingsDialog
+        open={Boolean(activeDialog)}
+        title={dialogTitles[activeDialog] || "Settings"}
+        onClose={handleClose}
+        onSave={handleSave}
+        loading={loading}
+        saving={saving}
+        error={error}
+        message={message}
+        saveDisabled={
+          !loaded ||
+          (activeDialog === "security" &&
+            passwordChanged)
+        }
+        saveLabel={
+          activeDialog === "security"
+            ? "Update Password"
+            : activeDialog === "payment"
+              ? "Save Configuration"
+              : "Save Changes"
+        }
       >
+        {/* Admin Profile */}
 
-        <DialogTitle fontWeight={700}>
-          Admin Profile
-        </DialogTitle>
+        {activeDialog === "profile" && (
+          <>
+            <TextField
+              label="Username"
+              value={profile.username}
+              fullWidth
+              disabled
+            />
 
-        <DialogContent>
+            <TextField
+              label="Full Name"
+              name="fullName"
+              value={profile.fullName}
+              onChange={handleChange(setProfile)}
+              fullWidth
+              required
+              autoComplete="name"
+            />
 
-          {loading ? (
-            <Box display="flex" justifyContent="center" p={4}>
-              <CircularProgress />
-            </Box>
-          ) : (
+            <TextField
+              label="Email Address"
+              name="email"
+              type="email"
+              value={profile.email}
+              onChange={handleChange(setProfile)}
+              fullWidth
+              required
+              autoComplete="email"
+            />
 
-            <Box sx={{ display: "flex", flexDirection: "column", gap: 2, mt: 1 }}>
+            <TextField
+              label="Mobile Number"
+              name="phone"
+              value={profile.phone}
+              onChange={handleChange(setProfile)}
+              fullWidth
+              required
+              autoComplete="tel"
+              slotProps={{
+                htmlInput: {
+                  maxLength: 10,
+                  inputMode: "numeric",
+                },
+              }}
+            />
+          </>
+        )}
 
-              {error && <Alert severity="error">{error}</Alert>}
-              {message && <Alert severity="success">{message}</Alert>}
+        {/* Dairy Information */}
 
-              <TextField
-                label="Username"
-                value={profile.username}
-                fullWidth
-                disabled
-              />
+        {activeDialog === "dairy" && (
+          <>
+            <TextField
+              label="Dairy Name"
+              name="dairyName"
+              value={dairy.dairyName}
+              onChange={handleChange(setDairy)}
+              fullWidth
+              required
+            />
 
-              <TextField
-                label="Full Name"
-                name="fullName"
-                value={profile.fullName}
-                onChange={handleProfileChange}
-                fullWidth
-                required
-              />
+            <TextField
+              label="Dairy Address"
+              name="address"
+              value={dairy.address}
+              onChange={handleChange(setDairy)}
+              fullWidth
+              multiline
+              minRows={3}
+              required
+            />
 
-              <TextField
-                label="Email Address"
-                name="email"
-                type="email"
-                value={profile.email}
-                onChange={handleProfileChange}
-                fullWidth
-                required
-              />
+            <TextField
+              label="Contact Number"
+              name="phone"
+              value={dairy.phone}
+              onChange={handleChange(setDairy)}
+              fullWidth
+              required
+              slotProps={{
+                htmlInput: {
+                  maxLength: 10,
+                  inputMode: "numeric",
+                },
+              }}
+            />
 
-              <TextField
-                label="Mobile Number"
-                name="phone"
-                value={profile.phone}
-                onChange={handleProfileChange}
-                fullWidth
-                inputProps={{ maxLength: 10 }}
-                required
-              />
+            <TextField
+              label="Email Address"
+              name="email"
+              type="email"
+              value={dairy.email}
+              onChange={handleChange(setDairy)}
+              fullWidth
+            />
+          </>
+        )}
 
-            </Box>
-          )}
+        {/* Security */}
 
-        </DialogContent>
-
-        <DialogActions sx={{ p: 3 }}>
-
-          <Button
-            onClick={() => setOpen(false)}
-            color="inherit"
-            disabled={saving}
-          >
-            Close
-          </Button>
-
-          <Button
-            variant="contained"
-            onClick={handleSaveProfile}
-            disabled={loading || saving}
-          >
-            {saving ? (
-              <CircularProgress size={22} color="inherit" />
-            ) : (
-              "Save Changes"
-            )}
-          </Button>
-
-        </DialogActions>
-
-      </Dialog>
-
-      {/* ================= DAIRY INFORMATION DIALOG ================= */}
-
-      <Dialog
-        open={dairyOpen}
-        onClose={() => !saving && setDairyOpen(false)}
-        fullWidth
-        maxWidth="sm"
-      >
-
-        <DialogTitle fontWeight={700}>
-          Dairy Information
-        </DialogTitle>
-
-        <DialogContent>
-
-          {loading ? (
-            <Box display="flex" justifyContent="center" p={4}>
-              <CircularProgress />
-            </Box>
-          ) : (
-
-            <Box sx={{ display: "flex", flexDirection: "column", gap: 2, mt: 1 }}>
-
-              {error && <Alert severity="error">{error}</Alert>}
-              {message && <Alert severity="success">{message}</Alert>}
-
-              <TextField
-                label="Dairy Name"
-                name="dairyName"
-                value={dairy.dairyName}
-                onChange={handleDairyChange}
-                fullWidth
-                required
-              />
-
-              <TextField
-                label="Dairy Address"
-                name="address"
-                value={dairy.address}
-                onChange={handleDairyChange}
-                fullWidth
-                multiline
-                rows={3}
-                required
-              />
-
-              <TextField
-                label="Contact Number"
-                name="phone"
-                value={dairy.phone}
-                onChange={handleDairyChange}
-                fullWidth
-                inputProps={{ maxLength: 10 }}
-                required
-              />
-
-              <TextField
-                label="Email Address"
-                name="email"
-                type="email"
-                value={dairy.email}
-                onChange={handleDairyChange}
-                fullWidth
-              />
-
-            </Box>
-          )}
-
-        </DialogContent>
-
-        <DialogActions sx={{ p: 3 }}>
-
-          <Button
-            onClick={() => setDairyOpen(false)}
-            color="inherit"
-            disabled={saving}
-          >
-            Close
-          </Button>
-
-          <Button
-            variant="contained"
-            onClick={handleSaveDairy}
-            disabled={loading || saving}
-          >
-            {saving ? (
-              <CircularProgress size={22} color="inherit" />
-            ) : (
-              "Save Changes"
-            )}
-          </Button>
-
-        </DialogActions>
-
-      </Dialog>
-
-      {/* ================= SECURITY / CHANGE PASSWORD DIALOG ================= */}
-
-      <Dialog
-        open={securityOpen}
-        onClose={() => !passwordSaving && setSecurityOpen(false)}
-        fullWidth
-        maxWidth="sm"
-      >
-
-        <DialogTitle fontWeight={700}>
-          Change Password
-        </DialogTitle>
-
-        <DialogContent>
-
-          <Box sx={{ display: "flex", flexDirection: "column", gap: 2, mt: 1 }}>
-
-            <Typography color="text.secondary">
-              Update your admin account password to keep your account secure.
+        {activeDialog === "security" && (
+          <>
+            <Typography
+              variant="body2"
+              color="text.secondary"
+            >
+              Update your admin account password
+              to keep your account secure.
             </Typography>
 
-            {passwordError && (
-              <Alert severity="error">
-                {passwordError}
+            {passwordChanged ? (
+              <Alert severity="info">
+                Your existing session may no longer
+                be valid. Please log out and log in
+                again using your new password.
               </Alert>
-            )}
-
-            {passwordMessage && (
-              <Alert severity="success">
-                {passwordMessage}
-              </Alert>
-            )}
-
-            <TextField
-              label="Current Password"
-              name="currentPassword"
-              type={showPasswords.current ? "text" : "password"}
-              value={passwords.currentPassword}
-              onChange={handlePasswordChange}
-              fullWidth
-              required
-              autoComplete="current-password"
-              InputProps={{
-                endAdornment: (
-                  <InputAdornment position="end">
-                    <IconButton
-                      onClick={() => handleTogglePassword("current")}
-                      edge="end"
-                      aria-label="Toggle current password visibility"
-                    >
-                      {showPasswords.current ? <VisibilityOff /> : <Visibility />}
-                    </IconButton>
-                  </InputAdornment>
-                ),
-              }}
-            />
-
-            <TextField
-              label="New Password"
-              name="newPassword"
-              type={showPasswords.new ? "text" : "password"}
-              value={passwords.newPassword}
-              onChange={handlePasswordChange}
-              fullWidth
-              required
-              autoComplete="new-password"
-              helperText="Minimum 8 characters"
-              InputProps={{
-                endAdornment: (
-                  <InputAdornment position="end">
-                    <IconButton
-                      onClick={() => handleTogglePassword("new")}
-                      edge="end"
-                      aria-label="Toggle new password visibility"
-                    >
-                      {showPasswords.new ? <VisibilityOff /> : <Visibility />}
-                    </IconButton>
-                  </InputAdornment>
-                ),
-              }}
-            />
-
-            <TextField
-              label="Confirm New Password"
-              name="confirmPassword"
-              type={showPasswords.confirm ? "text" : "password"}
-              value={passwords.confirmPassword}
-              onChange={handlePasswordChange}
-              fullWidth
-              required
-              autoComplete="new-password"
-              InputProps={{
-                endAdornment: (
-                  <InputAdornment position="end">
-                    <IconButton
-                      onClick={() => handleTogglePassword("confirm")}
-                      edge="end"
-                      aria-label="Toggle confirm password visibility"
-                    >
-                      {showPasswords.confirm ? <VisibilityOff /> : <Visibility />}
-                    </IconButton>
-                  </InputAdornment>
-                ),
-              }}
-            />
-
-          </Box>
-
-        </DialogContent>
-
-        <DialogActions sx={{ p: 3 }}>
-
-          <Button
-            onClick={() => setSecurityOpen(false)}
-            color="inherit"
-            disabled={passwordSaving}
-          >
-            Close
-          </Button>
-
-          <Button
-            variant="contained"
-            onClick={handleChangePassword}
-            disabled={passwordSaving}
-          >
-            {passwordSaving ? (
-              <CircularProgress size={22} color="inherit" />
             ) : (
-              "Update Password"
+              <>
+                <PasswordField
+                  label="Current Password"
+                  name="currentPassword"
+                  value={passwords.currentPassword}
+                  onChange={handleChange(setPasswords)}
+                  visible={showPasswords.currentPassword}
+                  onToggle={() =>
+                    togglePassword("currentPassword")
+                  }
+                  autoComplete="current-password"
+                />
+
+                <PasswordField
+                  label="New Password"
+                  name="newPassword"
+                  value={passwords.newPassword}
+                  onChange={handleChange(setPasswords)}
+                  visible={showPasswords.newPassword}
+                  onToggle={() =>
+                    togglePassword("newPassword")
+                  }
+                  autoComplete="new-password"
+                  helperText="Minimum 8 characters"
+                />
+
+                <PasswordField
+                  label="Confirm New Password"
+                  name="confirmPassword"
+                  value={passwords.confirmPassword}
+                  onChange={handleChange(setPasswords)}
+                  visible={showPasswords.confirmPassword}
+                  onToggle={() =>
+                    togglePassword("confirmPassword")
+                  }
+                  autoComplete="new-password"
+                />
+
+                <Alert severity="info">
+                  Use a strong password and do not
+                  share it with anyone.
+                </Alert>
+              </>
             )}
-          </Button>
+          </>
+        )}
 
-        </DialogActions>
+        {/* Payment Configuration */}
 
-      </Dialog>
+        {activeDialog === "payment" && (
+          <>
+            <Alert severity="info">
+              These settings manage payment
+              preferences. They do not activate
+              live Razorpay payments or automatic
+              farmer payouts.
+            </Alert>
 
-      {/* ================= PAYMENT CONFIGURATION DIALOG ================= */}
+            <TextField
+              label="Payment Method"
+              value={
+                paymentConfig.paymentMethod === "UPI"
+                  ? "Direct UPI"
+                  : paymentConfig.paymentMethod
+              }
+              fullWidth
+              disabled
+            />
 
-      <Dialog
-        open={paymentOpen}
-        onClose={() => !paymentSaving && setPaymentOpen(false)}
-        fullWidth
-        maxWidth="sm"
-      >
-
-        <DialogTitle fontWeight={700}>
-          Payment Configuration
-        </DialogTitle>
-
-        <DialogContent>
-
-          {paymentLoading ? (
-
-            <Box display="flex" justifyContent="center" p={4}>
-              <CircularProgress />
-            </Box>
-
-          ) : (
-
-            <Box
+            <Card
+              variant="outlined"
               sx={{
-                display: "flex",
-                flexDirection: "column",
-                gap: 3,
-                mt: 1,
+                borderRadius: "12px",
+                bgcolor: "background.default",
+                backgroundImage: "none",
               }}
             >
+              <CardContent
+                sx={{
+                  p: 2,
+                  "&:last-child": { pb: 2 },
+                }}
+              >
+                <Stack spacing={1}>
+                  <FormControlLabel
+                    sx={{
+                      m: 0,
+                      justifyContent: "space-between",
+                      gap: 1,
+                    }}
+                    labelPlacement="start"
+                    control={
+                      <Switch
+                        name="upiEnabled"
+                        checked={paymentConfig.upiEnabled}
+                        onChange={handleChange(
+                          setPaymentConfig
+                        )}
+                      />
+                    }
+                    label={
+                      <Box>
+                        <Typography fontWeight={600}>
+                          Enable UPI Payments
+                        </Typography>
 
-              {paymentError && (
-                <Alert severity="error">
-                  {paymentError}
-                </Alert>
-              )}
-
-              {paymentMessage && (
-                <Alert severity="success">
-                  {paymentMessage}
-                </Alert>
-              )}
-
-              <TextField
-                label="Payment Method"
-                value="Direct UPI"
-                fullWidth
-                disabled
-              />
-
-              <FormControlLabel
-                control={
-                  <Switch
-                    name="upiEnabled"
-                    checked={paymentConfig.upiEnabled}
-                    onChange={handlePaymentChange}
+                        <Typography
+                          variant="caption"
+                          color="text.secondary"
+                        >
+                          Store UPI payment preference
+                        </Typography>
+                      </Box>
+                    }
                   />
-                }
-                label="Enable UPI Payments"
-              />
 
-              <FormControlLabel
-                control={
-                  <Switch
-                    name="requireUtr"
-                    checked={paymentConfig.requireUtr}
-                    onChange={handlePaymentChange}
+                  <Divider />
+
+                  <FormControlLabel
+                    sx={{
+                      m: 0,
+                      justifyContent: "space-between",
+                      gap: 1,
+                    }}
+                    labelPlacement="start"
+                    control={
+                      <Switch
+                        name="requireUtr"
+                        checked={paymentConfig.requireUtr}
+                        onChange={handleChange(
+                          setPaymentConfig
+                        )}
+                      />
+                    }
+                    label={
+                      <Box>
+                        <Typography fontWeight={600}>
+                          Require UTR
+                        </Typography>
+
+                        <Typography
+                          variant="caption"
+                          color="text.secondary"
+                        >
+                          Transaction reference preference
+                        </Typography>
+                      </Box>
+                    }
                   />
-                }
-                label="Require UTR / Transaction Reference"
-              />
+                </Stack>
+              </CardContent>
+            </Card>
 
-              <TextField
-                label="Payment Instructions"
-                name="paymentInstructions"
-                value={paymentConfig.paymentInstructions}
-                onChange={handlePaymentChange}
-                multiline
-                rows={4}
-                fullWidth
-                inputProps={{ maxLength: 1000 }}
-                helperText="Instructions displayed to the admin during payment processing."
-              />
-
-            </Box>
-          )}
-
-        </DialogContent>
-
-        <DialogActions sx={{ p: 3 }}>
-
-          <Button
-            onClick={() => setPaymentOpen(false)}
-            color="inherit"
-            disabled={paymentSaving}
-          >
-            Close
-          </Button>
-
-          <Button
-            variant="contained"
-            onClick={handleSavePayment}
-            disabled={paymentLoading || paymentSaving}
-          >
-            {paymentSaving ? (
-              <CircularProgress size={22} color="inherit" />
-            ) : (
-              "Save Configuration"
-            )}
-          </Button>
-
-        </DialogActions>
-
-      </Dialog>
-
+            <TextField
+              label="Payment Instructions"
+              name="paymentInstructions"
+              value={paymentConfig.paymentInstructions}
+              onChange={handleChange(setPaymentConfig)}
+              multiline
+              minRows={4}
+              fullWidth
+              slotProps={{
+                htmlInput: {
+                  maxLength: 1000,
+                },
+              }}
+              helperText={`${paymentConfig.paymentInstructions.length}/1000 characters`}
+            />
+          </>
+        )}
+      </SettingsDialog>
     </DashboardLayout>
   );
 }

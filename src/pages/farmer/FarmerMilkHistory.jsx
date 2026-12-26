@@ -1,3 +1,4 @@
+
 import { useEffect, useState } from "react";
 
 import {
@@ -11,6 +12,10 @@ import {
   Chip,
   Alert,
   CircularProgress,
+  Pagination,
+  Divider,
+  useTheme,
+  useMediaQuery,
 } from "@mui/material";
 
 import { DataGrid } from "@mui/x-data-grid";
@@ -26,6 +31,8 @@ import FilterAltOffIcon from "@mui/icons-material/FilterAltOff";
 import FarmerLayout from "../../components/farmer/FarmerLayout";
 import api from "../../services/api";
 
+// Formatting
+
 const formatCurrency = (amount) =>
   Number(amount || 0).toLocaleString("en-IN", {
     style: "currency",
@@ -40,43 +47,98 @@ const formatDate = (date) =>
       ).toLocaleDateString("en-IN")
     : "-";
 
+const formatMilk = (quantity) =>
+  `${Number(quantity || 0).toFixed(2)} L`;
+
+const formatFat = (fat) =>
+  fat == null
+    ? "-"
+    : `${Number(fat).toFixed(2)}%`;
+
+const panelStyle = {
+  p: { xs: 1.5, sm: 2.5, md: 3 },
+  borderRadius: { xs: "16px", md: "20px" },
+  border: "1px solid",
+  borderColor: "divider",
+  bgcolor: "background.paper",
+  backgroundImage: "none",
+  minWidth: 0,
+  boxSizing: "border-box",
+};
+
+// Responsive Summary Card
+
 function SummaryCard({ title, value, icon, color }) {
   return (
     <Paper
       elevation={0}
       sx={{
-        p: 3,
-        borderRadius: 4,
-        border: "1px solid",
-        borderColor: "divider",
+        ...panelStyle,
+        height: "100%",
         transition: "0.25s",
-        "&:hover": {
-          transform: "translateY(-4px)",
-          boxShadow: 3,
+
+        "@media (hover: hover)": {
+          "&:hover": {
+            transform: "translateY(-3px)",
+            boxShadow: 3,
+          },
         },
       }}
     >
       <Box
         sx={{
-          bgcolor: `${color}18`,
-          color,
-          p: 1.5,
-          borderRadius: 3,
-          display: "inline-flex",
+          display: "flex",
+          justifyContent: {
+            xs: "flex-end",
+            md: "flex-start",
+          },
         }}
       >
-        {icon}
+        <Box
+          sx={{
+            bgcolor: `${color}18`,
+            color,
+            width: { xs: 34, md: 48 },
+            height: { xs: 34, md: 48 },
+            borderRadius: "12px",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+
+            "& .MuiSvgIcon-root": {
+              fontSize: { xs: 20, md: 26 },
+            },
+          }}
+        >
+          {icon}
+        </Box>
       </Box>
 
-      <Typography color="text.secondary" mt={2}>
+      <Typography
+        color="text.secondary"
+        sx={{
+          mt: { xs: 1, md: 2 },
+          fontSize: {
+            xs: "0.75rem",
+            md: "0.875rem",
+          },
+        }}
+      >
         {title}
       </Typography>
 
       <Typography
-        variant="h4"
         fontWeight={800}
         color={color}
-        mt={1}
+        sx={{
+          mt: 0.75,
+          fontSize: {
+            xs: "1.25rem",
+            sm: "1.6rem",
+            md: "1.9rem",
+          },
+          overflowWrap: "anywhere",
+        }}
       >
         {value}
       </Typography>
@@ -84,8 +146,201 @@ function SummaryCard({ title, value, icon, color }) {
   );
 }
 
+// Shift Chip
+
+function ShiftChip({ shift }) {
+  return (
+    <Chip
+      label={shift || "-"}
+      size="small"
+      color={
+        shift?.toUpperCase() === "MORNING"
+          ? "warning"
+          : "primary"
+      }
+      variant="outlined"
+    />
+  );
+}
+
+// Milk Type Chip
+
+function MilkTypeChip({ milkType }) {
+  return (
+    <Chip
+      label={milkType || "-"}
+      size="small"
+      color={
+        milkType?.toUpperCase() === "COW"
+          ? "success"
+          : "secondary"
+      }
+      variant="outlined"
+    />
+  );
+}
+
+// Mobile Record Field
+
+function RecordField({ label, value }) {
+  return (
+    <Box sx={{ minWidth: 0 }}>
+      <Typography
+        variant="caption"
+        color="text.secondary"
+      >
+        {label}
+      </Typography>
+
+      <Typography
+        variant="body2"
+        fontWeight={700}
+        sx={{
+          mt: 0.25,
+          overflowWrap: "anywhere",
+        }}
+      >
+        {value}
+      </Typography>
+    </Box>
+  );
+}
+
+// Mobile Milk Collection Card
+
+function MobileMilkCard({ entry }) {
+  return (
+    <Paper
+      variant="outlined"
+      sx={{
+        p: 1.5,
+        borderRadius: "12px",
+        backgroundImage: "none",
+        minWidth: 0,
+      }}
+    >
+      <Stack
+        direction="row"
+        alignItems="center"
+        justifyContent="space-between"
+        gap={1}
+      >
+        <Stack
+          direction="row"
+          alignItems="center"
+          spacing={1}
+          sx={{ minWidth: 0 }}
+        >
+          <WaterDropIcon
+            color="primary"
+            fontSize="small"
+          />
+
+          <Typography
+            variant="body2"
+            fontWeight={700}
+          >
+            {formatDate(entry.collectionDate)}
+          </Typography>
+        </Stack>
+
+        <ShiftChip shift={entry.shift} />
+      </Stack>
+
+      <Divider sx={{ my: 1.5 }} />
+
+      <Box
+        sx={{
+          display: "grid",
+          gridTemplateColumns:
+            "repeat(2, minmax(0, 1fr))",
+          gap: 1.5,
+        }}
+      >
+        <Box>
+          <Typography
+            variant="caption"
+            color="text.secondary"
+            display="block"
+            mb={0.5}
+          >
+            Milk Type
+          </Typography>
+
+          <MilkTypeChip
+            milkType={entry.milkType}
+          />
+        </Box>
+
+        <RecordField
+          label="Quantity"
+          value={formatMilk(entry.quantity)}
+        />
+
+        <RecordField
+          label="Fat Percentage"
+          value={formatFat(entry.fat)}
+        />
+
+        <RecordField
+          label="Rate / L"
+          value={formatCurrency(
+            entry.ratePerLiter
+          )}
+        />
+      </Box>
+
+      <Box
+        sx={{
+          mt: 1.5,
+          p: 1.5,
+          borderRadius: "10px",
+          bgcolor: "action.hover",
+        }}
+      >
+        <Stack
+          direction="row"
+          alignItems="center"
+          justifyContent="space-between"
+          gap={1}
+        >
+          <Typography
+            variant="body2"
+            color="text.secondary"
+          >
+            Total Amount
+          </Typography>
+
+          <Typography
+            fontWeight={800}
+            color="success.main"
+            sx={{
+              fontSize: "1.2rem",
+              overflowWrap: "anywhere",
+            }}
+          >
+            {formatCurrency(entry.totalAmount)}
+          </Typography>
+        </Stack>
+      </Box>
+    </Paper>
+  );
+}
+
+// Main Component
+
 export default function FarmerMilkHistory() {
-  const [milkHistory, setMilkHistory] = useState([]);
+  const theme = useTheme();
+
+  const isMobile = useMediaQuery(
+    theme.breakpoints.down("sm")
+  );
+
+  const isDark = theme.palette.mode === "dark";
+
+  const [milkHistory, setMilkHistory] =
+    useState([]);
+
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -94,7 +349,12 @@ export default function FarmerMilkHistory() {
   const [shift, setShift] = useState("ALL");
   const [milkType, setMilkType] = useState("ALL");
 
-  // Load milk collection history
+  const [page, setPage] = useState(1);
+
+  const pageSize = 10;
+
+  // Load Milk Collection History
+
   const loadMilkHistory = async () => {
     setLoading(true);
     setError("");
@@ -104,10 +364,18 @@ export default function FarmerMilkHistory() {
         "/farmer-portal/milk-history"
       );
 
-      setMilkHistory(response.data || []);
+      if (!Array.isArray(response.data)) {
+        throw new Error("Invalid milk history");
+      }
+
+      setMilkHistory(response.data);
+      setPage(1);
     } catch {
       setMilkHistory([]);
-      setError("Unable to load milk collection history.");
+
+      setError(
+        "Unable to load milk collection history."
+      );
     } finally {
       setLoading(false);
     }
@@ -117,10 +385,12 @@ export default function FarmerMilkHistory() {
     loadMilkHistory();
   }, []);
 
-  const invalidDateRange =
-    fromDate && toDate && fromDate > toDate;
+  const invalidDateRange = Boolean(
+    fromDate && toDate && fromDate > toDate
+  );
 
-  // Filter milk records
+  // Filter Milk Records
+
   const filteredHistory = invalidDateRange
     ? []
     : milkHistory.filter((entry) => {
@@ -140,7 +410,8 @@ export default function FarmerMilkHistory() {
 
         const matchesMilkType =
           milkType === "ALL" ||
-          entry.milkType?.toUpperCase() === milkType;
+          entry.milkType?.toUpperCase() ===
+            milkType;
 
         return (
           matchesFrom &&
@@ -150,7 +421,8 @@ export default function FarmerMilkHistory() {
         );
       });
 
-  // Calculate filtered totals
+  // Calculate Filtered Totals
+
   const totalQuantity = filteredHistory.reduce(
     (total, entry) =>
       total + Number(entry.quantity || 0),
@@ -163,7 +435,8 @@ export default function FarmerMilkHistory() {
     0
   );
 
-  // Quantity-weighted average fat
+  // Quantity-Weighted Average Fat
+
   const validFatRecords = filteredHistory.filter(
     (entry) =>
       entry.fat != null &&
@@ -188,15 +461,41 @@ export default function FarmerMilkHistory() {
         ) / fatQuantity
       : null;
 
-  // Reset filters
+  // Mobile Pagination
+
+  const pageCount = Math.max(
+    1,
+    Math.ceil(filteredHistory.length / pageSize)
+  );
+
+  const currentPage = Math.min(
+    page,
+    pageCount
+  );
+
+  const visibleRecords = filteredHistory.slice(
+    (currentPage - 1) * pageSize,
+    currentPage * pageSize
+  );
+
+  // Reset Pagination When Filters Change
+
+  useEffect(() => {
+    setPage(1);
+  }, [fromDate, toDate, shift, milkType]);
+
+  // Reset Filters
+
   const resetFilters = () => {
     setFromDate("");
     setToDate("");
     setShift("ALL");
     setMilkType("ALL");
+    setPage(1);
   };
 
-  // Export filtered records to CSV
+  // Export Filtered Records to CSV
+
   const exportCSV = () => {
     if (!filteredHistory.length) return;
 
@@ -204,6 +503,7 @@ export default function FarmerMilkHistory() {
       let text = String(value ?? "");
 
       // Prevent spreadsheet formula injection
+
       if (/^[\s]*[=+\-@]/.test(text)) {
         text = "'" + text;
       }
@@ -240,21 +540,32 @@ export default function FarmerMilkHistory() {
 
     const blob = new Blob(
       ["\uFEFF", csvContent],
-      { type: "text/csv;charset=utf-8;" }
+      {
+        type: "text/csv;charset=utf-8;",
+      }
     );
 
     const url = URL.createObjectURL(blob);
+
     const link = document.createElement("a");
 
     link.href = url;
-    link.download = "DairyFlow_Milk_History.csv";
+
+    link.download =
+      "DairyFlow_Milk_History.csv";
 
     document.body.appendChild(link);
+
     link.click();
+
     document.body.removeChild(link);
 
-    URL.revokeObjectURL(url);
+    setTimeout(() => {
+      URL.revokeObjectURL(url);
+    }, 1000);
   };
+
+  // Desktop DataGrid Columns
 
   const columns = [
     {
@@ -271,17 +582,7 @@ export default function FarmerMilkHistory() {
       flex: 1,
       minWidth: 120,
       renderCell: (params) => (
-        <Chip
-          label={params.row.shift || "-"}
-          size="small"
-          color={
-            params.row.shift?.toUpperCase() ===
-            "MORNING"
-              ? "warning"
-              : "primary"
-          }
-          variant="outlined"
-        />
+        <ShiftChip shift={params.row.shift} />
       ),
     },
     {
@@ -290,16 +591,8 @@ export default function FarmerMilkHistory() {
       flex: 1,
       minWidth: 120,
       renderCell: (params) => (
-        <Chip
-          label={params.row.milkType || "-"}
-          size="small"
-          color={
-            params.row.milkType?.toUpperCase() ===
-            "COW"
-              ? "success"
-              : "secondary"
-          }
-          variant="outlined"
+        <MilkTypeChip
+          milkType={params.row.milkType}
         />
       ),
     },
@@ -310,9 +603,7 @@ export default function FarmerMilkHistory() {
       flex: 1,
       minWidth: 110,
       renderCell: (params) =>
-        `${Number(
-          params.row.quantity || 0
-        ).toFixed(2)} L`,
+        formatMilk(params.row.quantity),
     },
     {
       field: "fat",
@@ -321,9 +612,7 @@ export default function FarmerMilkHistory() {
       flex: 1,
       minWidth: 90,
       renderCell: (params) =>
-        params.row.fat == null
-          ? "-"
-          : `${Number(params.row.fat).toFixed(2)}%`,
+        formatFat(params.row.fat),
     },
     {
       field: "ratePerLiter",
@@ -332,7 +621,9 @@ export default function FarmerMilkHistory() {
       flex: 1,
       minWidth: 110,
       renderCell: (params) =>
-        formatCurrency(params.row.ratePerLiter),
+        formatCurrency(
+          params.row.ratePerLiter
+        ),
     },
     {
       field: "totalAmount",
@@ -346,45 +637,104 @@ export default function FarmerMilkHistory() {
           color="success.main"
           variant="body2"
         >
-          {formatCurrency(params.row.totalAmount)}
+          {formatCurrency(
+            params.row.totalAmount
+          )}
         </Typography>
       ),
     },
   ];
 
-  const rows = filteredHistory.map((entry, index) => ({
-    ...entry,
-    id: index + 1,
-  }));
+  const rows = filteredHistory.map(
+    (entry, index) => ({
+      ...entry,
+      id: index + 1,
+    })
+  );
+
+  const buttonStyle = {
+    minHeight: 44,
+    borderRadius: "10px",
+    textTransform: "none",
+    whiteSpace: "nowrap",
+    fontSize: {
+      xs: "0.8rem",
+      md: "0.875rem",
+    },
+  };
 
   return (
     <FarmerLayout>
-      <Stack spacing={3}>
-
+      <Stack
+        spacing={{ xs: 1.75, md: 3 }}
+        sx={{
+          width: "100%",
+          minWidth: 0,
+        }}
+      >
         {/* Page Header */}
+
         <Stack
-          direction={{ xs: "column", sm: "row" }}
+          direction={{
+            xs: "column",
+            md: "row",
+          }}
           justifyContent="space-between"
-          alignItems={{ xs: "flex-start", sm: "center" }}
+          alignItems={{
+            xs: "stretch",
+            md: "center",
+          }}
           spacing={2}
         >
-          <Box>
-            <Typography variant="h4" fontWeight={800}>
+          <Box sx={{ minWidth: 0 }}>
+            <Typography
+              fontWeight={800}
+              color="text.primary"
+              sx={{
+                fontSize: {
+                  xs: "1.5rem",
+                  md: "2.125rem",
+                },
+                lineHeight: 1.3,
+              }}
+            >
               Milk Collection History
             </Typography>
 
-            <Typography color="text.secondary" mt={1}>
-              View and track your daily milk collection
-              records.
+            <Typography
+              color="text.secondary"
+              sx={{
+                mt: 0.75,
+                fontSize: {
+                  xs: "0.8rem",
+                  md: "1rem",
+                },
+              }}
+            >
+              View and track your daily milk
+              collection records.
             </Typography>
           </Box>
 
-          <Stack direction="row" spacing={1}>
+          <Box
+            sx={{
+              display: "grid",
+              gridTemplateColumns:
+                "repeat(2, minmax(0, 1fr))",
+              gap: 1,
+              width: {
+                xs: "100%",
+                md: "auto",
+              },
+              flexShrink: 0,
+            }}
+          >
             <Button
               variant="outlined"
               startIcon={<RefreshIcon />}
               onClick={loadMilkHistory}
               disabled={loading}
+              sx={buttonStyle}
             >
               Refresh
             </Button>
@@ -399,11 +749,14 @@ export default function FarmerMilkHistory() {
                 !!error ||
                 !filteredHistory.length
               }
+              sx={buttonStyle}
             >
               Export CSV
             </Button>
-          </Stack>
+          </Box>
         </Stack>
+
+        {/* Loading and Error States */}
 
         {loading ? (
           <Box
@@ -432,31 +785,42 @@ export default function FarmerMilkHistory() {
           </Alert>
         ) : (
           <>
-
             {/* Summary Cards */}
+
             <Box
               sx={{
                 display: "grid",
+
                 gridTemplateColumns: {
-                  xs: "1fr",
-                  sm: "repeat(2, 1fr)",
-                  xl: "repeat(4, 1fr)",
+                  xs: "repeat(2, minmax(0, 1fr))",
+                  xl: "repeat(4, minmax(0, 1fr))",
                 },
-                gap: 3,
+
+                gap: {
+                  xs: 1.25,
+                  sm: 2,
+                  md: 3,
+                },
               }}
             >
               <SummaryCard
                 title="Total Milk"
-                value={`${totalQuantity.toFixed(2)} L`}
+                value={formatMilk(totalQuantity)}
                 icon={<WaterDropIcon />}
-                color="#2563EB"
+                color={
+                  isDark ? "#60A5FA" : "#2563EB"
+                }
               />
 
               <SummaryCard
                 title="Total Earnings"
-                value={formatCurrency(totalEarnings)}
+                value={formatCurrency(
+                  totalEarnings
+                )}
                 icon={<CurrencyRupeeIcon />}
-                color="#16A34A"
+                color={
+                  isDark ? "#4ADE80" : "#16A34A"
+                }
               />
 
               <SummaryCard
@@ -467,31 +831,36 @@ export default function FarmerMilkHistory() {
                     : `${averageFat.toFixed(2)}%`
                 }
                 icon={<ScienceIcon />}
-                color="#9333EA"
+                color={
+                  isDark ? "#C084FC" : "#9333EA"
+                }
               />
 
               <SummaryCard
                 title="Total Entries"
                 value={filteredHistory.length}
                 icon={<ReceiptLongIcon />}
-                color="#D97706"
+                color={
+                  isDark ? "#FBBF24" : "#D97706"
+                }
               />
             </Box>
 
-            {/* Filters */}
+            {/* Filter Section */}
+
             <Paper
               elevation={0}
-              sx={{
-                p: 3,
-                borderRadius: 4,
-                border: "1px solid",
-                borderColor: "divider",
-              }}
+              sx={panelStyle}
             >
               <Typography
-                variant="h6"
                 fontWeight={700}
-                mb={3}
+                sx={{
+                  mb: 2,
+                  fontSize: {
+                    xs: "1.05rem",
+                    md: "1.25rem",
+                  },
+                }}
               >
                 Filter Milk Records
               </Typography>
@@ -499,72 +868,120 @@ export default function FarmerMilkHistory() {
               <Box
                 sx={{
                   display: "grid",
+
                   gridTemplateColumns: {
-                    xs: "1fr",
-                    sm: "repeat(2, 1fr)",
-                    lg: "repeat(4, 1fr)",
+                    xs: "repeat(2, minmax(0, 1fr))",
+                    lg: "repeat(4, minmax(0, 1fr))",
                   },
-                  gap: 2,
+
+                  gap: {
+                    xs: 1.25,
+                    md: 2,
+                  },
+
+                  "& .MuiTextField-root": {
+                    minWidth: 0,
+                  },
+
+                  "& .MuiInputBase-input": {
+                    minWidth: 0,
+                    fontSize: {
+                      xs: "0.8rem",
+                      md: "1rem",
+                    },
+                  },
                 }}
               >
+                {/* From Date */}
+
                 <TextField
                   label="From Date"
                   type="date"
                   value={fromDate}
-                  onChange={(e) =>
-                    setFromDate(e.target.value)
+                  onChange={(event) =>
+                    setFromDate(event.target.value)
                   }
-                  InputLabelProps={{ shrink: true }}
+                  size={
+                    isMobile ? "small" : "medium"
+                  }
+                  slotProps={{
+                    inputLabel: {
+                      shrink: true,
+                    },
+                  }}
                   fullWidth
                 />
+
+                {/* To Date */}
 
                 <TextField
                   label="To Date"
                   type="date"
                   value={toDate}
-                  onChange={(e) =>
-                    setToDate(e.target.value)
+                  onChange={(event) =>
+                    setToDate(event.target.value)
                   }
-                  InputLabelProps={{ shrink: true }}
-                  error={!!invalidDateRange}
+                  size={
+                    isMobile ? "small" : "medium"
+                  }
+                  slotProps={{
+                    inputLabel: {
+                      shrink: true,
+                    },
+                  }}
+                  error={invalidDateRange}
                   fullWidth
                 />
+
+                {/* Shift */}
 
                 <TextField
                   select
                   label="Shift"
                   value={shift}
-                  onChange={(e) =>
-                    setShift(e.target.value)
+                  onChange={(event) =>
+                    setShift(event.target.value)
+                  }
+                  size={
+                    isMobile ? "small" : "medium"
                   }
                   fullWidth
                 >
                   <MenuItem value="ALL">
                     All Shifts
                   </MenuItem>
+
                   <MenuItem value="MORNING">
                     Morning
                   </MenuItem>
+
                   <MenuItem value="EVENING">
                     Evening
                   </MenuItem>
                 </TextField>
 
+                {/* Milk Type */}
+
                 <TextField
                   select
                   label="Milk Type"
                   value={milkType}
-                  onChange={(e) =>
-                    setMilkType(e.target.value)
+                  onChange={(event) =>
+                    setMilkType(event.target.value)
+                  }
+                  size={
+                    isMobile ? "small" : "medium"
                   }
                   fullWidth
                 >
                   <MenuItem value="ALL">
                     All Types
                   </MenuItem>
+
                   <MenuItem value="COW">
                     Cow Milk
                   </MenuItem>
+
                   <MenuItem value="BUFFALO">
                     Buffalo Milk
                   </MenuItem>
@@ -572,7 +989,10 @@ export default function FarmerMilkHistory() {
               </Box>
 
               {invalidDateRange && (
-                <Alert severity="warning" sx={{ mt: 2 }}>
+                <Alert
+                  severity="warning"
+                  sx={{ mt: 2 }}
+                >
                   From Date cannot be after To Date.
                 </Alert>
               )}
@@ -581,31 +1001,41 @@ export default function FarmerMilkHistory() {
                 variant="outlined"
                 startIcon={<FilterAltOffIcon />}
                 onClick={resetFilters}
-                sx={{ mt: 2 }}
+                sx={{
+                  ...buttonStyle,
+                  mt: 2,
+                  width: {
+                    xs: "100%",
+                    sm: "auto",
+                  },
+                }}
               >
                 Reset Filters
               </Button>
             </Paper>
 
-            {/* Milk History Table */}
+            {/* Milk Collection Records */}
+
             <Paper
               elevation={0}
-              sx={{
-                p: 3,
-                borderRadius: 4,
-                border: "1px solid",
-                borderColor: "divider",
-              }}
+              sx={panelStyle}
             >
               <Stack
                 direction="row"
                 justifyContent="space-between"
                 alignItems="center"
-                mb={3}
+                flexWrap="wrap"
+                gap={1}
+                mb={2}
               >
                 <Typography
-                  variant="h6"
                   fontWeight={700}
+                  sx={{
+                    fontSize: {
+                      xs: "1rem",
+                      md: "1.25rem",
+                    },
+                  }}
                 >
                   Milk Collection Records
                 </Typography>
@@ -614,35 +1044,151 @@ export default function FarmerMilkHistory() {
                   label={`${filteredHistory.length} Records`}
                   color="success"
                   variant="outlined"
+                  size={
+                    isMobile ? "small" : "medium"
+                  }
                 />
               </Stack>
 
-              <Box sx={{ width: "100%", height: 530 }}>
-                <DataGrid
-                  rows={rows}
-                  columns={columns}
-                  pageSizeOptions={[5, 10, 20, 50]}
-                  initialState={{
-                    pagination: {
-                      paginationModel: {
-                        pageSize: 10,
-                      },
-                    },
-                  }}
-                  disableRowSelectionOnClick
-                  rowHeight={58}
+              {filteredHistory.length === 0 ? (
+                <Box
                   sx={{
-                    border: "none",
-                    "& .MuiDataGrid-columnHeaderTitle": {
-                      fontWeight: 700,
-                    },
-                    "& .MuiDataGrid-cell": {
-                      display: "flex",
-                      alignItems: "center",
-                    },
+                    py: 4,
+                    textAlign: "center",
                   }}
-                />
-              </Box>
+                >
+                  <WaterDropIcon
+                    sx={{
+                      fontSize: 40,
+                      color: "text.disabled",
+                      mb: 1,
+                    }}
+                  />
+
+                  <Typography
+                    fontWeight={600}
+                    color="text.secondary"
+                  >
+                    No milk collection records found.
+                  </Typography>
+
+                  <Typography
+                    variant="body2"
+                    color="text.secondary"
+                    mt={0.5}
+                  >
+                    Try changing or resetting
+                    your filters.
+                  </Typography>
+                </Box>
+              ) : isMobile ? (
+                <>
+                  {/* Mobile Record Cards */}
+
+                  <Stack spacing={1.25}>
+                    {visibleRecords.map(
+                      (entry, index) => (
+                        <MobileMilkCard
+                          key={
+                            entry.id ??
+                            (currentPage - 1) *
+                              pageSize +
+                              index
+                          }
+                          entry={entry}
+                        />
+                      )
+                    )}
+                  </Stack>
+
+                  {/* Mobile Pagination */}
+
+                  {pageCount > 1 && (
+                    <Stack
+                      spacing={1.5}
+                      alignItems="center"
+                      mt={2.5}
+                    >
+                      <Typography
+                        variant="caption"
+                        color="text.secondary"
+                      >
+                        Showing{" "}
+                        {(currentPage - 1) *
+                          pageSize +
+                          1}
+                        {" - "}
+                        {Math.min(
+                          currentPage * pageSize,
+                          filteredHistory.length
+                        )}
+                        {" of "}
+                        {filteredHistory.length}
+                        {" records"}
+                      </Typography>
+
+                      <Pagination
+                        count={pageCount}
+                        page={currentPage}
+                        onChange={(_, value) =>
+                          setPage(value)
+                        }
+                        color="primary"
+                        size="small"
+                        siblingCount={0}
+                        boundaryCount={1}
+                      />
+                    </Stack>
+                  )}
+                </>
+              ) : (
+                // Desktop DataGrid
+
+                <Box
+                  sx={{
+                    width: "100%",
+                    minWidth: 0,
+                    height: 530,
+                    overflow: "hidden",
+                  }}
+                >
+                  <DataGrid
+                    rows={rows}
+                    columns={columns}
+                    pageSizeOptions={[
+                      5, 10, 20, 50,
+                    ]}
+                    initialState={{
+                      pagination: {
+                        paginationModel: {
+                          pageSize: 10,
+                          page: 0,
+                        },
+                      },
+                    }}
+                    disableRowSelectionOnClick
+                    rowHeight={58}
+                    sx={{
+                      border: "none",
+                      width: "100%",
+                      minWidth: 0,
+
+                      "& .MuiDataGrid-columnHeaders": {
+                        bgcolor: "action.hover",
+                      },
+
+                      "& .MuiDataGrid-columnHeaderTitle": {
+                        fontWeight: 700,
+                      },
+
+                      "& .MuiDataGrid-cell": {
+                        display: "flex",
+                        alignItems: "center",
+                      },
+                    }}
+                  />
+                </Box>
+              )}
             </Paper>
           </>
         )}
