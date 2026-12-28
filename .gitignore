@@ -22,3 +22,23 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Android build files and caches
+android/.gradle/
+android/.idea/
+android/**/build/
+android/local.properties
+android/app/release/
+android/app/debug/
+android/captures/
+
+# Android signing and credentials
+*.jks
+*.keystore
+keystore.properties
+key.properties
+signing.properties
+
+# Generated Android packages
+*.apk
+*.aab
